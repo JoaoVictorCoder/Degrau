@@ -1,0 +1,24 @@
+# Blueprint do Render: New + > Blueprint > escolha este repositório.
+# Plano free: o serviço hiberna após ~15 min sem acesso e o disco é efêmero.
+# A base demo (PGlite) é recriada pelo seed a cada partida; as datas fictícias
+# acompanham o dia da partida. Para manter dados entre reinícios, use o plano
+# starter com disco ou um Postgres com pgvector via DATABASE_URL.
+services:
+  - type: web
+    name: tutor-socratico
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/ready
+    autoDeploy: true
+    envVars:
+      - key: AMBIENTE
+        value: demo
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: EMBEDDINGS_PROVEDOR
+        value: hash
+      - key: DATA_DIR
+        value: /data
+      - key: ANTHROPIC_API_KEY
+        sync: false
