@@ -2,8 +2,6 @@
 // antes do processamento; o worker reivindica com lease, envia heartbeat, faz
 // até 3 tentativas com backoff + jitter e publica a versão ativa atomicamente.
 // Jobs com lease vencido (processo morto) são retomados automaticamente.
-import fs from "node:fs/promises";
-import path from "node:path";
 import { config } from "../config.ts";
 import type { Ctx } from "../contexto.ts";
 import { vetorSql } from "../db/index.ts";
@@ -11,6 +9,7 @@ import { comOrcamento, OrcamentoEsgotado } from "../ai/orcamento.ts";
 import { ErroProvedor } from "../ai/anthropic.ts";
 import { comTimeout, normalizarTexto, uuid } from "../lib/util.ts";
 import { segmentar } from "./chunker.ts";
+import { lerArquivo } from "./armazenamento.ts";
 import { ErroPdf, extrairPaginas } from "./pdf.ts";
 
 const LEASE_S = 120;
@@ -30,11 +29,7 @@ interface Material {
   storage_key: string;
 }
 
-export function caminhoArquivo(ctx: Ctx, storageKey: string): string {
-  // storage_key é gerado pelo servidor (uuid); nunca vem do nome enviado.
-  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/.test(storageKey)) throw new Error("storage_key inválido");
-  return path.join(ctx.dirArquivos, storageKey);
-}
+
 
 async function reivindicar(ctx: Ctx): Promise<Job | undefined> {
   return ctx.db.one<Job>(
@@ -80,7 +75,8 @@ async function processar(ctx: Ctx, job: Job): Promise<void> {
   if (!m) return;
 
   await etapa(ctx, job, "extraindo");
-  const buf = await fs.readFile(caminhoArquivo(ctx, m.storage_key));
+  const buf = await lerArquivo(ctx.db, m.storage_key);
+  if (!buf) throw new ErroPdf("arquivo_ausente", "O arquivo original não foi encontrado. Envie o PDF novamente.");
   const paginas = await extrairPaginas(buf, { maxPaginas: config.arquivo.maxPaginas });
 
   await etapa(ctx, job, "segmentando");

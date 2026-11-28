@@ -1,13 +1,12 @@
 // Materiais (RF-11..14, RF-20, RNF-04): validação antes de agendar, arquivo
 // fora da raiz pública, deduplicação por hash e download só com vínculo.
-import fs from "node:fs/promises";
-import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.ts";
 import type { Ctx } from "../contexto.ts";
 import { ErroApi, erros, sha256, uuid } from "../lib/util.ts";
 import { extrairPaginas } from "../ingestao/pdf.ts";
-import { caminhoArquivo, opcoesPorMaterial } from "../ingestao/worker.ts";
+import { opcoesPorMaterial } from "../ingestao/worker.ts";
+import { gravarArquivo, lerArquivo } from "../ingestao/armazenamento.ts";
 import { auditar, exigirUsuario, turmaComAcesso, turmaDoProfessor } from "./auth.ts";
 import { uuidParam } from "./rotas-identidade.ts";
 
@@ -39,12 +38,10 @@ export async function registrarMaterial(ctx: Ctx, e: EnvioMaterial): Promise<{ m
 
   const id = uuid();
   const storageKey = `${e.turmaId}/${id}.pdf`;
-  const destino = caminhoArquivo(ctx, storageKey);
-  await fs.mkdir(path.dirname(destino), { recursive: true });
-  await fs.writeFile(destino, e.buf, { mode: 0o600 });
   if (e.conceitos) opcoesPorMaterial.set(id, { conceitos: e.conceitos });
 
   await ctx.db.tx(async (t) => {
+    await gravarArquivo(t, storageKey, e.buf);
     const v = await t.one<{ v: number }>(
       `SELECT COALESCE(MAX(versao), 0)::int + 1 AS v FROM materiais WHERE turma_id = $1 AND topico_id = $2 AND titulo = $3`,
       [e.turmaId, e.topicoId, e.titulo],
@@ -157,7 +154,8 @@ export async function rotasMateriais(app: FastifyInstance, ctx: Ctx) {
     if (m.status === "retirado") throw new ErroApi(410, "material_retirado", "Este material foi retirado pelo professor.");
     if (u.papel === "aluno" && m.status !== "pronto") throw erros.naoEncontrado();
     void t;
-    const buf = await fs.readFile(caminhoArquivo(ctx, m.storage_key));
+    const buf = await lerArquivo(db, m.storage_key);
+    if (!buf) throw erros.naoEncontrado("Arquivo do material indisponível.");
     return reply
       .header("content-type", "application/pdf")
       .header("content-disposition", `inline; filename="material.pdf"`)

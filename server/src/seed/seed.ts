@@ -33,7 +33,10 @@ function prng(semente: number) {
 
 export async function garantirSeed(ctx: Ctx): Promise<boolean> {
   const existe = await ctx.db.one(`SELECT 1 FROM turmas WHERE demo = true LIMIT 1`);
-  if (existe) return false;
+  if (existe) {
+    await rejuvenescer(ctx);
+    return false;
+  }
   await semear(ctx);
   return true;
 }
@@ -273,4 +276,32 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const criado = await garantirSeed(ctx);
   ctx.log.info(criado ? "Seed aplicado." : "Seed já existia; nada a fazer (execução idempotente).");
   await ctx.db.close();
+}
+
+/**
+ * Numa base persistente, as interações simuladas envelhecem e saem da janela
+ * "últimos 7 dias" do painel. No arranque da demo, desloca só os registros
+ * simulados para que a interação mais recente fique a ~1 dia de hoje.
+ * Dados reais nunca são tocados (RN-14).
+ */
+export async function rejuvenescer(ctx: Ctx): Promise<void> {
+  const r = await ctx.db.one<{ segundos: number | null }>(
+    `SELECT EXTRACT(EPOCH FROM ((now() - interval '1 day') - max(s.criada_em)))::float8 AS segundos
+       FROM sessoes s JOIN turmas t ON t.id = s.turma_id WHERE t.demo AND s.simulado`,
+  );
+  const seg = Number(r?.segundos ?? 0);
+  if (!(seg > 86_400)) return;
+  const d = `${Math.floor(seg)} seconds`;
+  await ctx.db.tx(async (t) => {
+    const filtro = `SELECT s.id FROM sessoes s JOIN turmas tm ON tm.id = s.turma_id WHERE tm.demo AND s.simulado`;
+    await t.query(`UPDATE turnos SET iniciado_em = iniciado_em + $1::interval, concluido_em = concluido_em + $1::interval WHERE sessao_id IN (${filtro})`, [d]);
+    await t.query(`UPDATE mensagens SET criada_em = criada_em + $1::interval WHERE sessao_id IN (${filtro})`, [d]);
+    await t.query(`UPDATE analises SET criada_em = criada_em + $1::interval WHERE simulado AND sessao_id IN (${filtro})`, [d]);
+    await t.query(
+      `UPDATE sessoes SET criada_em = criada_em + $1::interval, atualizada_em = atualizada_em + $1::interval,
+              encerrada_em = encerrada_em + $1::interval WHERE id IN (${filtro})`,
+      [d],
+    );
+  });
+  ctx.log.info({ msg: "Dados simulados da demo reposicionados para a janela atual.", deslocamento: d });
 }

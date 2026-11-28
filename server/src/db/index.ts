@@ -38,7 +38,16 @@ function envolver(ex: Executor, tipo: Db["tipo"], tx: Db["tx"], exec: Db["exec"]
 export async function abrirBanco(opts: { url?: string; dir?: string; memoria?: boolean }): Promise<Db> {
   if (opts.url) {
     const pg = await import("pg");
-    const pool = new pg.default.Pool({ connectionString: opts.url, max: 10 });
+    const pool = new pg.default.Pool({
+      connectionString: opts.url,
+      max: 10,
+      keepAlive: true,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
+    });
+    // Conexão ociosa derrubada pelo servidor emite 'error' no pool; sem este
+    // handler o processo inteiro cairia. O pool descarta o cliente e segue.
+    pool.on("error", (e) => console.warn(JSON.stringify({ nivel: "warn", msg: "conexão do pool encerrada", erro: e.message })));
     const close = async () => pool.end();
     const exec = async (sql: string) => {
       await pool.query(sql);
