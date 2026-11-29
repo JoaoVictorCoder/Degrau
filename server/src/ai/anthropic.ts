@@ -3,6 +3,7 @@
 // ferramentas: não acessa banco, arquivos nem execução (RI-06).
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod/v4";
 import {
   AnaliseSchema,
@@ -37,10 +38,12 @@ export class ProvedorAnthropic implements ProvedorIA {
   readonly modelo: string;
   private readonly modeloAvaliador: string;
   private readonly client: Anthropic;
+  private readonly fallbackServidor: boolean;
 
-  constructor(opts: { modelo: string; modeloAvaliador: string; timeoutMs?: number }) {
+  constructor(opts: { modelo: string; modeloAvaliador: string; timeoutMs?: number; fallbackServidor?: boolean }) {
     this.modelo = opts.modelo;
     this.modeloAvaliador = opts.modeloAvaliador;
+    this.fallbackServidor = opts.fallbackServidor ?? true;
     // Até 2 retries do SDK para 408/409/429/5xx com backoff (RNF-20).
     this.client = new Anthropic({ timeout: opts.timeoutMs ?? 40_000, maxRetries: 2 });
   }
@@ -54,15 +57,25 @@ export class ProvedorAnthropic implements ProvedorIA {
     maxTokens: number;
   }): Promise<{ valor: z.infer<S> | null; uso: Uso }> {
     try {
-      const resp = await this.client.beta.messages.parse({
+      const base = {
         model: args.modelo,
         max_tokens: args.maxTokens,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system: [{ type: "text", text: args.sistema, cache_control: { type: "ephemeral" } }],
-        messages: [{ role: "user", content: args.usuario }],
-        output_config: { effort: args.esforco, format: betaZodOutputFormat(args.schema) },
-      });
+        system: [{ type: "text" as const, text: args.sistema, cache_control: { type: "ephemeral" as const } }],
+        messages: [{ role: "user" as const, content: args.usuario }],
+      };
+      // Fallback do servidor em recusa só existe na API oficial; gateways
+      // compatíveis (ANTHROPIC_BASE_URL) recebem a chamada padrão.
+      const resp = this.fallbackServidor
+        ? await this.client.beta.messages.parse({
+            ...base,
+            betas: ["server-side-fallback-2026-07-01"],
+            fallbacks: "default",
+            output_config: { effort: args.esforco, format: betaZodOutputFormat(args.schema) },
+          })
+        : await this.client.messages.parse({
+            ...base,
+            output_config: { effort: args.esforco, format: zodOutputFormat(args.schema) },
+          });
       const uso: Uso = {
         modelo: resp.model,
         entrada: resp.usage.input_tokens + (resp.usage.cache_read_input_tokens ?? 0),

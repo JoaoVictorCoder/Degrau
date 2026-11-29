@@ -35,6 +35,7 @@ export function criarIA(): ProvedorIA {
       modelo: config.ia.modelo,
       modeloAvaliador: config.ia.modeloAvaliador,
       timeoutMs: 40_000,
+      fallbackServidor: config.ia.fallbackServidor,
     });
   }
   return new ProvedorMock();

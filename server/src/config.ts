@@ -90,6 +90,8 @@ export const config = {
       | "mock",
     modelo: str("IA_MODELO", "claude-opus-5-5"),
     modeloAvaliador: str("IA_MODELO_AVALIADOR", "claude-opus-5-5"),
+    // Desligado por padrão quando ANTHROPIC_BASE_URL aponta para um gateway compatível.
+    fallbackServidor: bool("IA_FALLBACK_SERVIDOR", !process.env.ANTHROPIC_BASE_URL),
     versaoPrompt: "prompt-v1",
     versaoSchemaAvaliador: "avaliador-v1",
     versaoValidador: "validador-v1",
