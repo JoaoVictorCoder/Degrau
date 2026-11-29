@@ -6,9 +6,12 @@ import {
   ErroApi,
   type Citacao,
   type SessaoDetalhe,
+  formatarPrazo,
   type SessaoResumo,
   type Turma,
+  type TurmaDoAluno,
 } from "../api.ts";
+import { AtividadesAluno } from "./AtividadesAluno.tsx";
 import { useAuth } from "../App.tsx";
 import { LeitorMaterial } from "../componentes/LeitorMaterial.tsx";
 import { MensagemTutor } from "../componentes/MensagemTutor.tsx";
@@ -43,7 +46,7 @@ export function AreaAluno() {
   const { usuario, sair } = useAuth();
   const local = useLocation();
   const [params, setParams] = useSearchParams();
-  const [turmas, setTurmas] = useState<Turma[] | null>(null);
+  const [turmas, setTurmas] = useState<TurmaDoAluno[] | null>(null);
   const [turma, setTurma] = useState<Turma | null>(null);
   const [sessoes, setSessoes] = useState<SessaoResumo[]>([]);
   const [sessao, setSessao] = useState<SessaoDetalhe | null>(null);
@@ -57,9 +60,10 @@ export function AreaAluno() {
   const turmaId = params.get("turma");
   const topicoId = params.get("topico");
   const sessaoId = params.get("sessao");
+  const verAtividades = params.get("visao") === "atividades";
 
   const irPara = useCallback(
-    (p: { turma?: string | null; topico?: string | null; sessao?: string | null }) => {
+    (p: { turma?: string | null; topico?: string | null; sessao?: string | null; visao?: string | null }) => {
       const n = new URLSearchParams(params);
       for (const [k, v] of Object.entries(p)) v ? n.set(k, v) : n.delete(k);
       setParams(n, { replace: false });
@@ -70,7 +74,7 @@ export function AreaAluno() {
   );
 
   const carregarTurmas = useCallback(async () => {
-    const r = await api<{ turmas: Turma[] }>("/turmas");
+    const r = await api<{ turmas: TurmaDoAluno[] }>("/turmas");
     setTurmas(r.turmas);
     return r.turmas;
   }, []);
@@ -123,12 +127,15 @@ export function AreaAluno() {
       pularRetomada.current = false;
       return;
     }
-    const aberta = sessoes.find((s) => s.topico_id === topicoId && (s.estado === "aberta" || s.estado === "aguardando_confirmacao"));
+    const aberta = sessoes.find(
+      (s) => s.topico_id === topicoId && !s.atividade_id && (s.estado === "aberta" || s.estado === "aguardando_confirmacao"),
+    );
     if (aberta) irPara({ sessao: aberta.id });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topicoId, sessoes]);
 
   const topico = turma?.topicos.find((t) => t.id === topicoId) ?? null;
+  const turmaAtual = turmas?.find((t) => t.id === turmaId) ?? null;
   const doTopico = sessoes.filter((s) => s.topico_id === topicoId);
 
   if (turmas === null) return <Carregando />;
@@ -151,12 +158,14 @@ export function AreaAluno() {
               {turmas.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.nome}
+                  {t.status === "arquivada" ? " (arquivada)" : t.atividades_pendentes ? ` · ${t.atividades_pendentes} atividade${t.atividades_pendentes > 1 ? "s" : ""}` : ""}
                 </option>
               ))}
             </select>
           ) : (
             <p className="mt-1 text-[16px] font-semibold">{turma?.nome}</p>
           )}
+          {turmas.length > 1 && <p className="mt-1 text-[12px] text-suave">Você está em {turmas.length} turmas.</p>}
           {turma?.demo && (
             <div className="mt-2">
               <SeloDemo />
@@ -165,16 +174,33 @@ export function AreaAluno() {
         </div>
       )}
       {turma && (
+        <button
+          onClick={() => irPara({ visao: verAtividades ? null : "atividades", sessao: null })}
+          aria-current={verAtividades ? "page" : undefined}
+          className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-[16px] transition ${
+            verAtividades ? "bg-anil-claro font-semibold text-anil" : "border border-borda bg-white hover:bg-borda-2"
+          }`}
+        >
+          Atividades
+          {!!turmaAtual?.atividades_pendentes && (
+            <span className="rounded-full bg-anil px-2 py-0.5 text-[12px] font-semibold text-white">
+              {turmaAtual.atividades_pendentes}
+              <span className="sr-only"> pendentes</span>
+            </span>
+          )}
+        </button>
+      )}
+      {turma && (
         <div>
           <p className="text-[12px] font-semibold uppercase tracking-wider text-suave">Tópicos</p>
           <ul className="mt-2 flex flex-col gap-1">
             {turma.topicos.map((t) => (
               <li key={t.id}>
                 <button
-                  onClick={() => irPara({ topico: t.id, sessao: null })}
-                  aria-current={t.id === topicoId ? "page" : undefined}
+                  onClick={() => irPara({ topico: t.id, sessao: null, visao: null })}
+                  aria-current={t.id === topicoId && !verAtividades ? "page" : undefined}
                   className={`w-full rounded-lg px-3 py-2.5 text-left text-[16px] transition ${
-                    t.id === topicoId ? "bg-anil-claro font-semibold text-anil" : "hover:bg-borda-2"
+                    t.id === topicoId && !verAtividades ? "bg-anil-claro font-semibold text-anil" : "hover:bg-borda-2"
                   }`}
                 >
                   {t.nome}
@@ -185,18 +211,26 @@ export function AreaAluno() {
           </ul>
         </div>
       )}
-      {doTopico.length > 0 && (
+      {doTopico.length > 0 && !verAtividades && (
         <div className="min-h-0 flex-1 overflow-auto">
           <p className="text-[12px] font-semibold uppercase tracking-wider text-suave">Minhas dúvidas</p>
           <ul className="mt-2 flex flex-col gap-1">
             {doTopico.slice(0, 12).map((s) => (
               <li key={s.id}>
                 <button
-                  onClick={() => irPara({ sessao: s.id })}
+                  onClick={() => irPara({ sessao: s.id, visao: null })}
                   aria-current={s.id === sessaoId ? "page" : undefined}
                   className={`w-full rounded-lg px-3 py-2 text-left text-[14px] ${s.id === sessaoId ? "bg-white shadow-sm" : "hover:bg-borda-2"}`}
                 >
-                  <span className="line-clamp-2">{s.pergunta_inicial ?? "Nova dúvida"}</span>
+                  <span className="line-clamp-2">
+                    {s.atividade_titulo ? (
+                      <>
+                        <span className="font-semibold">Atividade:</span> {s.atividade_titulo}
+                      </>
+                    ) : (
+                      (s.pergunta_inicial ?? "Nova dúvida")
+                    )}
+                  </span>
                   <span className="mt-1 block">
                     <Pill tipo={ESTADO_SESSAO[s.estado]!.tipo}>{ESTADO_SESSAO[s.estado]!.rotulo}</Pill>
                   </span>
@@ -207,7 +241,7 @@ export function AreaAluno() {
         </div>
       )}
       <div className="mt-auto flex flex-col gap-2">
-        {topico && (
+        {topico && !verAtividades && (
           <Botao variante="contorno" onClick={() => {
               pularRetomada.current = true;
               setSessao(null);
@@ -258,6 +292,15 @@ export function AreaAluno() {
               irPara({ turma: t.id, topico: null, sessao: null });
             }}
           />
+        ) : verAtividades && turma ? (
+          <AtividadesAluno
+            key={turma.id}
+            turma={turma}
+            aoAbrir={async (s) => {
+              await carregarSessoes();
+              irPara({ visao: null, topico: s.topico_id, sessao: s.id });
+            }}
+          />
         ) : !topico ? (
           <Carregando />
         ) : (
@@ -275,6 +318,7 @@ export function AreaAluno() {
             aoAtualizar={async () => {
               if (sessaoId) await carregarSessao(sessaoId);
               await carregarSessoes();
+              if (sessao?.atividade) await carregarTurmas();
             }}
             recarregarSessao={carregarSessao}
           />
@@ -336,6 +380,37 @@ function EntrarNaTurma({ aoEntrar, compacto }: { aoEntrar: (t: Turma) => void; c
         </Botao>
       </form>
     </div>
+  );
+}
+
+function CartaoAtividade({
+  atividade,
+  semMensagens,
+}: {
+  atividade: NonNullable<SessaoDetalhe["atividade"]>;
+  semMensagens: boolean;
+}) {
+  const [aberto, setAberto] = useState(true);
+  const prazo = formatarPrazo(atividade.prazo);
+  return (
+    <section aria-label="Atividade" className="rounded-2xl border border-anil/25 bg-anil-claro p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-[12px] font-semibold uppercase tracking-wider text-anil">Atividade</p>
+          <h2 className="font-display text-[19px] font-bold">{atividade.titulo}</h2>
+          {prazo && <p className={`text-[13px] ${prazo.atrasada ? "text-alerta" : "text-suave"}`}>Prazo {prazo.texto}{prazo.atrasada ? " · vencido" : ""}</p>}
+        </div>
+        <button className="text-[14px] text-anil underline-offset-2 hover:underline" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+          {aberto ? "Recolher enunciado" : "Ver enunciado"}
+        </button>
+      </div>
+      {aberto && <p className="mt-3 whitespace-pre-line text-[16px] leading-relaxed">{atividade.enunciado}</p>}
+      {semMensagens && (
+        <p className="mt-3 border-t border-anil/15 pt-3 text-[15px] text-[#262d8f]">
+          Comece contando o que você já sabe ou qual questão quer fazer primeiro. Eu dou pistas com o material da aula, sem entregar a resposta.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -491,6 +566,7 @@ function Chat({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8" aria-label="Conversa com o tutor">
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
+          {sessao?.atividade && <CartaoAtividade atividade={sessao.atividade} semMensagens={sessao.mensagens.length === 0 && !stream} />}
           {!sessao && !stream && (
             <div className="rounded-2xl border border-borda bg-white p-6">
               <h2 className="font-display text-[20px] font-semibold">Vou ajudar você a construir a resposta com pistas do material da aula.</h2>
@@ -609,7 +685,15 @@ function Chat({
               onChange={(e) => setTexto(e.target.value)}
               onKeyDown={tecla}
               disabled={encerrada || !topico.tem_material}
-              placeholder={encerrada ? "Esta dúvida foi encerrada." : sessao ? "Sua resposta" : "Escreva sua dúvida…"}
+              placeholder={
+                encerrada
+                  ? "Esta dúvida foi encerrada."
+                  : sessao?.atividade && sessao.mensagens.length === 0
+                    ? "O que você já pensou sobre a questão?"
+                    : sessao
+                      ? "Sua resposta"
+                      : "Escreva sua dúvida…"
+              }
               className={`${classeInput} max-h-40 min-h-12 resize-none py-3 text-[16px]`}
             />
             {!encerrada && (

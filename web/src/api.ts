@@ -156,6 +156,7 @@ export interface SessaoDetalhe {
   versao: number;
   materiais: string | null;
   politica: { modo: "puro" | "guiado"; n: number; versao: number };
+  atividade: { id: string; titulo: string; enunciado: string; prazo: string | null } | null;
   mensagens: Mensagem[];
 }
 export interface SessaoResumo {
@@ -167,6 +168,8 @@ export interface SessaoResumo {
   pergunta_inicial: string | null;
   criada_em: string;
   atualizada_em: string;
+  atividade_id: string | null;
+  atividade_titulo: string | null;
 }
 export interface Material {
   id: string;
@@ -193,4 +196,94 @@ export interface Relatorio {
   faq: { conceito: string | null; exemplo: string; alunos: number; mensagens: number }[];
   apoio: { aluno_id: string; nome: string; motivo: string; sem_resolucao: number; profundas: number; sessoes: number }[];
   insight: { texto: string; fonte: string } | null;
+}
+
+/** Turma na listagem do aluno. */
+export interface TurmaDoAluno {
+  id: string;
+  nome: string;
+  disciplina: string;
+  status: "ativa" | "arquivada";
+  demo: boolean;
+  atividades_pendentes: number;
+}
+/** Turma na listagem do professor (gestão de turmas). */
+export interface TurmaDoProfessor {
+  id: string;
+  nome: string;
+  disciplina: string;
+  status: "ativa" | "arquivada";
+  demo: boolean;
+  criada_em: string;
+  convite_codigo: string | null;
+  convite_ativo: boolean;
+  alunos: number;
+  topicos: number;
+  atividades: number;
+  materiais: number;
+}
+export type SituacaoAtividade = "nao_iniciada" | "em_andamento" | "resolvida" | "encerrada_sem_resolucao";
+export interface AtividadeDoAluno {
+  id: string;
+  titulo: string;
+  enunciado: string;
+  prazo: string | null;
+  status: "publicada" | "encerrada";
+  topico_id: string;
+  topico: string;
+  tem_material: boolean;
+  situacao: SituacaoAtividade;
+  sessao_id: string | null;
+  sessoes: number;
+}
+export interface AtividadeDoProfessor {
+  id: string;
+  titulo: string;
+  enunciado: string;
+  prazo: string | null;
+  status: "publicada" | "encerrada";
+  topico_id: string;
+  topico: string;
+  criada_em: string;
+  alunos: number;
+  iniciaram: number;
+  resolveram: number;
+  inclui_simulados: boolean;
+}
+export interface AlunoDaTurma {
+  id: string;
+  nome: string;
+  email: string;
+  entrou_em: string;
+  sessoes: number;
+  resolvidas: number;
+  atividades: number;
+  ultima_atividade: string | null;
+}
+export interface AlunoNaAtividade {
+  id: string;
+  nome: string;
+  situacao: SituacaoAtividade;
+  sessoes: number;
+  nivel_max: number;
+  tentativas: number;
+  atualizada_em: string | null;
+  simulado: boolean;
+}
+
+export const SITUACAO_ATIVIDADE: Record<SituacaoAtividade, { rotulo: string; tipo: "ok" | "atencao" | "neutro" | "anil" | "alerta" }> = {
+  nao_iniciada: { rotulo: "Não iniciada", tipo: "neutro" },
+  em_andamento: { rotulo: "Em andamento", tipo: "anil" },
+  resolvida: { rotulo: "Resolvida", tipo: "ok" },
+  encerrada_sem_resolucao: { rotulo: "Encerrada sem resolver", tipo: "atencao" },
+};
+
+/** "2026-12-13" -> "13/12", com aviso de atraso (datas no fuso local). */
+export function formatarPrazo(prazo: string | null): { texto: string; atrasada: boolean } | null {
+  if (!prazo) return null;
+  const [a, m, d] = prazo.split("-").map(Number);
+  const data = new Date(a!, m! - 1, d!);
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  return { texto: data.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }), atrasada: data < hoje };
 }

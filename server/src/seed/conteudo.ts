@@ -120,3 +120,68 @@ Exercício 2. Explique a diferença entre genótipo e fenótipo.`,
 export const CONCEITOS_FOTOSSINTESE = ["clorofila", "fase clara", "ciclo de Calvin", "ATP", "NADPH"];
 export const CONCEITOS_RESPIRACAO = ["glicólise", "ciclo de Krebs", "cadeia respiratória", "fermentação"];
 export const CONCEITOS_GENETICA = ["alelos", "dominância", "primeira lei de Mendel", "genótipo e fenótipo"];
+
+// Segunda turma da demo (aluno em mais de uma turma): Química, mesmo 2º ano B.
+export const APOSTILA_LIGACOES: { titulo: string; paginas: string[] } = {
+  titulo: "Apostila de Química, cap. 3",
+  paginas: [
+    `Apostila de Química - Capítulo 3
+Ligações químicas: por que os átomos se unem
+Material didático fictício produzido para a demonstração do Degrau.
+1. A regra do octeto
+Os átomos se unem para ficar mais estáveis. Muitos elementos tendem a ficar com oito elétrons na camada mais externa, a camada de valência, como acontece com os gases nobres. Essa tendência é chamada de regra do octeto. Para chegar a essa configuração, os átomos podem perder, ganhar ou compartilhar elétrons.
+Os elétrons da camada de valência são os que participam das ligações. Por isso, saber quantos elétrons um átomo tem na última camada ajuda a prever que tipo de ligação ele vai formar.`,
+
+    `2. Ligação iônica
+A ligação iônica acontece entre um metal e um ametal. O metal tem poucos elétrons na camada de valência e tende a perdê-los, formando um íon positivo, o cátion. O ametal tende a ganhar elétrons, formando um íon negativo, o ânion. Cátions e ânions se atraem por forças elétricas e formam um retículo cristalino.
+Exemplo: no cloreto de sódio (NaCl), o sódio perde um elétron e vira Na+, e o cloro ganha esse elétron e vira Cl-.
+Compostos iônicos costumam ser sólidos à temperatura ambiente, têm pontos de fusão altos e conduzem corrente elétrica quando fundidos ou dissolvidos em água, porque os íons ficam livres para se mover.`,
+
+    `3. Ligação covalente
+A ligação covalente acontece entre ametais. Nenhum dos átomos perde elétrons: eles compartilham pares de elétrons. Cada par compartilhado é uma ligação. Quando dois pares são compartilhados, a ligação é dupla; quando três, é tripla.
+Exemplo: na molécula de água (H2O), o oxigênio compartilha um par de elétrons com cada hidrogênio. No gás oxigênio (O2), os dois átomos compartilham dois pares, formando uma ligação dupla.
+Substâncias moleculares costumam ter pontos de fusão mais baixos que os compostos iônicos e, em geral, não conduzem corrente elétrica.`,
+
+    `4. Ligação metálica
+A ligação metálica acontece entre átomos de metais. Os elétrons de valência ficam livres e se movem entre os cátions do metal, formando o chamado mar de elétrons. Esses elétrons livres explicam por que os metais conduzem bem a eletricidade e o calor, têm brilho e podem ser moldados em fios e lâminas.
+Exercícios
+Exercício 1. Por que os átomos formam ligações químicas? Use a regra do octeto na resposta.
+Exercício 2. O cloreto de sódio conduz corrente elétrica quando dissolvido em água, mas não no estado sólido. Explique por quê.
+Exercício 3. Que tipo de ligação existe na molécula de água? Justifique.`,
+  ],
+};
+export const CONCEITOS_LIGACOES = ["regra do octeto", "ligação iônica", "ligação covalente", "ligação metálica"];
+
+/** Atividades publicadas na demo (título, tópico pelo nome, enunciado, prazo em dias). */
+export const ATIVIDADES_DEMO: { turma: "bio" | "qui"; topico: string; titulo: string; enunciado: string; prazoDias: number | null }[] = [
+  {
+    turma: "bio",
+    topico: "Fotossíntese",
+    titulo: "Lista 1: fotossíntese (questões 1 a 3)",
+    enunciado:
+      "Questão 1. Indique os reagentes e os produtos da fotossíntese.\nQuestão 2. Em que parte do cloroplasto acontece a fase clara? E a fase escura?\nQuestão 3. A fase escura da fotossíntese não depende diretamente da luz. Explique o que acontece nessa fase: qual gás entra e em que ele é transformado?",
+    prazoDias: 14,
+  },
+  {
+    turma: "bio",
+    topico: "Fotossíntese",
+    titulo: "Desafio: o papel do ATP e do NADPH",
+    enunciado: "Qual é a função do ATP e do NADPH no ciclo de Calvin? Explique com as suas palavras de onde eles vêm.",
+    prazoDias: 21,
+  },
+  {
+    turma: "bio",
+    topico: "Respiração celular",
+    titulo: "Respiração celular: etapas",
+    enunciado: "Em que parte da célula acontece cada etapa da respiração celular (glicólise, ciclo de Krebs e cadeia respiratória)? Em qual delas é produzida a maior parte do ATP?",
+    prazoDias: null,
+  },
+  {
+    turma: "qui",
+    topico: "Ligações químicas",
+    titulo: "Lista 1: tipos de ligação",
+    enunciado:
+      "Exercício 2. O cloreto de sódio conduz corrente elétrica quando dissolvido em água, mas não no estado sólido. Explique por quê.\nExercício 3. Que tipo de ligação existe na molécula de água? Justifique.",
+    prazoDias: 14,
+  },
+];
