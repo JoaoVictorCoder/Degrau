@@ -19,7 +19,8 @@ A tela de entrada tem botões que preenchem essas contas. Sugestão de percurso:
 2. Erre de propósito ("é quando a planta libera oxigênio"). A pista sobe de nível e cita a página. Clique no chip da página para abrir o PDF no ponto certo.
 3. Pergunte algo fora do material (ex.: quem ganhou a Copa de 1970). O tutor não responde com conhecimento externo e traz a conversa de volta ao material.
 4. Responda certo ("o CO2 vira açúcar no ciclo de Calvin usando ATP e NADPH"). O tutor pede que você confirme.
-5. Entre como **professora**: veja o painel da turma (dificuldade por conceito, perguntas frequentes, alunos que precisam de apoio), os materiais e o modo do tutor.
+5. Ainda como aluno, abra **Atividades**. O aluno está em duas turmas (Biologia e Química, troque no seletor) e cada uma tem atividades com prazo. Clique em *Começar*: o enunciado fica no topo e o tutor já sabe em que questão você está.
+6. Entre como **professora**: em *Minhas turmas* veja as duas turmas, com alunos, materiais, atividades e convite. Em *Atividades* acompanhe quem começou e quem resolveu cada uma (e publique uma nova). Em *Alunos* veja o uso de cada aluno. No *Painel* veja a dificuldade por conceito, as perguntas frequentes e os alunos que precisam de apoio.
 
 A demo usa o Gemini 3.5 Flash-Lite no plano gratuito, só com dados fictícios. Se a cota gratuita acabar, a demo segue respondendo com o adapter determinístico (veja [Como rodar](#como-rodar)). O primeiro acesso depois de um tempo parado pode levar alguns segundos.
 
@@ -37,6 +38,7 @@ Com IA generativa, o aluno consegue a resposta pronta em segundos, e o professor
 | Toda pista cita **material e página**, e um clique abre o PDF na página certa. | Escolhe o **modo**: socrático puro ou com liberação guiada após *N* tentativas. |
 | Se a pergunta foge do material, o tutor **se abstém** em vez de inventar. | **Painel**: dificuldade por conceito (com *n* e cobertura), perguntas frequentes, alunos que precisam de apoio e uma sugestão de aula. |
 | A dúvida só fica "resolvida" quando **o próprio aluno confirma**. | Sinais servem para orientar o apoio, nunca como nota ou punição. |
+| Participa de **várias turmas** com o código de cada uma e resolve as **atividades** publicadas, com prazo, sempre com o tutor. | **Gestão de turmas**: cria, renomeia, arquiva e controla o convite; vê e remove alunos; publica atividades e acompanha quem começou e quem resolveu. |
 
 ## Como funciona um turno (o núcleo)
 
@@ -120,7 +122,7 @@ docker compose up --build
 ### Testes e avaliação
 
 ```bash
-npm test                         # 32 testes: unitários + integração pela API
+npm test                         # 34 testes: unitários + integração pela API
 npm run calibrar -w server       # calibra o limiar de evidência e mede recall@5 no corpus de exemplo
 npm run typecheck
 ```
@@ -142,7 +144,8 @@ Legenda: ✅ implementado e testado · 🟡 implementado parcialmente ou sem tes
 | RF-18..20 Busca filtrada, limiar calibrado, citações verificáveis | ✅ | `busca.ts`, `validador.ts` · CT-09/10 |
 | RF-21..34 Sessão, escada de pistas, tentativa válida, nível 4, validação antes da exibição, SSE, abstenção, conclusão, transação, idempotência | ✅ | `motor.ts`, `politica.ts`, `rotas-tutor.ts` · CT-12..17 |
 | RF-35..38 Mapa, FAQ, filtros, sinais de apoio | ✅ | `rotas-relatorio.ts` · CT-18 |
-| RF-39 Seed fictício repetível (20 alunos) | ✅ | `seed/seed.ts` (idempotente) |
+| RF-39 Seed fictício repetível (20 alunos) | ✅ | `seed/seed.ts` (idempotente; complementos aplicados também a bases já semeadas) |
+| Extra: gestão de turmas, aluno em várias turmas, atividades com prazo | ✅ | `rotas-atividades.ts`, migration `003_atividades.sql` · testes em `api.test.ts` |
 | RF-40 health/ready, request_id, logs sem conteúdo | ✅ | `app.ts` |
 | RF-45 Sugestão automática (extra) | 🟡 | versão **determinística**: só usa números da consulta |
 | RF-41/42 Quiz · RF-43 busca híbrida · RF-44 clustering · RF-46 TTS (extras) | ⬜ | fora desta entrega |
