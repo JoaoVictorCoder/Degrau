@@ -29,7 +29,16 @@ interface RespostaGemini {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
   promptFeedback?: { blockReason?: string };
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
-  error?: { code?: number; message?: string; status?: string };
+  error?: { code?: number; message?: string; status?: string; details?: { "@type"?: string; retryDelay?: string }[] };
+}
+
+/** 429 de cota (ex.: limite diário do plano gratuito): repetir em segundos não adianta. */
+export class CotaEsgotada extends ErroProvedor {}
+
+function atrasoSugeridoS(j: RespostaGemini): number {
+  const d = j.error?.details?.find((x) => x["@type"]?.includes("RetryInfo"))?.retryDelay;
+  const s = d ? Number.parseFloat(d) : NaN;
+  return Number.isFinite(s) ? s : 0;
 }
 
 /** JSON Schema a partir do zod, sem metadados que a API não usa. */
@@ -69,6 +78,9 @@ export class ProvedorGemini implements ProvedorIA {
           signal: AbortSignal.timeout(this.timeoutMs),
         });
         const j = (await r.json().catch(() => ({}))) as RespostaGemini;
+        if (r.status === 429 && atrasoSugeridoS(j) > 10) {
+          throw new CotaEsgotada(`Cota do Gemini esgotada para ${modelo}.`, true);
+        }
         // 429 e 5xx são transitórios: novo backoff (RNF-20).
         if (r.status === 429 || r.status >= 500) {
           ultimo = new ErroProvedor(`Gemini indisponível (${r.status}).`, true);
@@ -76,8 +88,8 @@ export class ProvedorGemini implements ProvedorIA {
         }
         return { ...j, _status: r.status };
       } catch (e) {
+        if (e instanceof CotaEsgotada) throw e;
         ultimo = new ErroProvedor("Falha de conexão com o Gemini.", true);
-        void e;
       }
     }
     throw ultimo;
@@ -100,18 +112,30 @@ export class ProvedorGemini implements ProvedorIA {
         temperature: 0.4,
       },
     });
-    let r = await this.chamar(args.modelo, corpo(!this.semSchema));
+    let modelo = args.modelo;
+    const chamarComReserva = async (comSchema: boolean) => {
+      try {
+        return await this.chamar(modelo, corpo(comSchema));
+      } catch (e) {
+        // Cota do modelo principal esgotada: segue com o modelo do avaliador.
+        if (!(e instanceof CotaEsgotada) || modelo === this.modeloAvaliador) throw e;
+        console.warn(JSON.stringify({ nivel: "warn", msg: "cota do Gemini esgotada; usando modelo reserva", modelo, reserva: this.modeloAvaliador }));
+        modelo = this.modeloAvaliador;
+        return this.chamar(modelo, corpo(comSchema));
+      }
+    };
+    let r = await chamarComReserva(!this.semSchema);
     if (r._status === 400 && !this.semSchema && /schema/i.test(r.error?.message ?? "")) {
       this.semSchema = true;
-      r = await this.chamar(args.modelo, corpo(false));
+      r = await chamarComReserva(false);
     }
     if (r._status === 401 || r._status === 403) throw new ErroProvedor("Chave do Gemini inválida ou sem permissão.", false);
-    if (r._status === 404) throw new ErroProvedor(`Modelo Gemini "${args.modelo}" não encontrado.`, false);
+    if (r._status === 404) throw new ErroProvedor(`Modelo Gemini "${modelo}" não encontrado.`, false);
     if (r._status >= 400) throw new ErroProvedor(`Erro do Gemini (${r._status}).`, false);
 
     const u = r.usageMetadata ?? {};
     const uso: Uso = {
-      modelo: args.modelo,
+      modelo,
       entrada: u.promptTokenCount ?? 0,
       saida: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
     };

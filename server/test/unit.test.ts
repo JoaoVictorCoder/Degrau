@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { concluir, decidirNivel, ehTentativaValida, type SituacaoSessao } from "../src/tutor/politica.ts";
-import { paginaDoDeslocamento, validarCandidata } from "../src/tutor/validador.ts";
+import { limparTexto, paginaDoDeslocamento, semPerguntaNoFim, validarCandidata } from "../src/tutor/validador.ts";
 import { segmentar } from "../src/ingestao/chunker.ts";
 import type { Analise, Trecho } from "../src/ai/tipos.ts";
 import { anonimizar, gerarCodigoConvite, normalizarTexto } from "../src/lib/util.ts";
@@ -167,4 +167,15 @@ test("RN-03: convite tem prefixo e ≥80 bits; normalização e anonimização",
   assert.ok(17 * Math.log2(31) >= 80);
   assert.equal(normalizarTexto("  Por que a Fase ESCURA não precisa de luz?? "), "por que a fase escura nao precisa de luz");
   assert.equal(anonimizar("meu email é ana@escola.br"), "meu email é [e-mail]");
+});
+
+test("Pergunta repetida no fim do texto é removida (a pergunta final é exibida à parte)", () => {
+  assert.equal(
+    semPerguntaNoFim("A fase escura fixa carbono [C2]. Para começar, o que você já sabe sobre essa etapa?"),
+    "A fase escura fixa carbono [C2].",
+  );
+  assert.equal(semPerguntaNoFim("Veja o trecho [C1]. Ele cita o estroma [C2]?"), "Veja o trecho [C1].");
+  assert.equal(limparTexto("Ocorre no estroma [C2, C4]. Você sabe onde fica?"), "Ocorre no estroma [C2][C4].");
+  assert.equal(semPerguntaNoFim("O que você já sabe?"), "O que você já sabe?");
+  assert.equal(semPerguntaNoFim("Muito bem! Você percebeu a ideia [C1]."), "Muito bem! Você percebeu a ideia [C1].");
 });

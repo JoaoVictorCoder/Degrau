@@ -77,6 +77,18 @@ test("Gemini: 429 tem retry com backoff; chave inválida é erro definitivo", as
   });
 });
 
+test("Gemini: cota diária esgotada não repete; o gerador passa para o modelo do avaliador", async () => {
+  const cota = { status: 429, corpo: { error: { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "53972s" }] } } };
+  const cand = { texto: "Veja o trecho [C1].", citacoes: [], pergunta_final: "O que ele diz?" };
+  const f = fetchFalso([cota, ok(cand)]);
+  const r = await novo(f.fn).gerar({ ...entrada, nivel: 1, modo: "guiado", perguntaInicial: "x", historico: [], analise, situacao: "" } as never);
+  assert.deepEqual(r.candidata, cand);
+  assert.equal(f.chamadas.length, 2, "sem backoff inútil no 429 de cota");
+  assert.match(f.chamadas[0]!.url, /g-gerador/);
+  assert.match(f.chamadas[1]!.url, /g-avaliador/);
+  assert.equal(r.uso.modelo, "g-avaliador");
+});
+
 test("Gemini: auditoria de vazamento inválida reprova a candidata (falha segura)", async () => {
   const r = await novo(fetchFalso([{ status: 200, corpo: { candidates: [] } }]).fn).verificarVazamento({
     perguntaInicial: "x",

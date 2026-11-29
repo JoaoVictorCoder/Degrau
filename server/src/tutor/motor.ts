@@ -12,7 +12,7 @@ import type { Analise, Candidata } from "../ai/tipos.ts";
 import { buscarTrechos } from "../rag/busca.ts";
 import { ErroApi, uuid } from "../lib/util.ts";
 import { decidirNivel, type Decisao, type EstadoSessao } from "./politica.ts";
-import { falaSegura, validarCandidata, type CitacaoValidada } from "./validador.ts";
+import { falaSegura, limparTexto, validarCandidata, type CitacaoValidada } from "./validador.ts";
 
 export interface SessaoRow {
   id: string;
@@ -215,7 +215,7 @@ export async function executarTurno(
   try {
     for (let tentativa = 0; tentativa <= config.tutor.regeneracoes && !aprovada; tentativa++) {
       onStatus("gerando");
-      const { candidata } = await comOrcamento(ctx.db, orc("geracao", 20_000), () =>
+      const { candidata: bruta } = await comOrcamento(ctx.db, orc("geracao", 20_000), () =>
         ctx.ia.gerar({
           topico: c.topico,
           nivel: decisao.nivel,
@@ -230,6 +230,8 @@ export async function executarTurno(
         }),
       );
       onStatus("validando");
+      // Limpeza determinística antes de validar e auditar: o que passa é exatamente o que o aluno verá.
+      const candidata = bruta && { ...bruta, texto: limparTexto(bruta.texto) };
       if (!candidata) {
         feedback = "a saída não seguiu o formato exigido";
         reprovacoes.push(feedback);
@@ -243,7 +245,7 @@ export async function executarTurno(
       }
       if (decisao.nivel < 4) {
         const vz = await comOrcamento(ctx.db, orc("auditoria", 4_000), () =>
-          ctx.ia.verificarVazamento({ perguntaInicial, nivel: decisao.nivel, texto: `${candidata.texto}\n${candidata.pergunta_final}`, trechos }),
+          ctx.ia.verificarVazamento({ perguntaInicial, nivel: decisao.nivel, mensagemAluno: mensagem, texto: `${candidata.texto}\n${candidata.pergunta_final}`, trechos }),
         );
         if (vz.vaza) {
           feedback = `a fala revela a resposta final, o que é proibido no nível ${decisao.nivel} (${vz.motivo})`;

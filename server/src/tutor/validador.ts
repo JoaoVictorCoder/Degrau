@@ -20,6 +20,35 @@ export interface ResultadoValidacao {
   citacoes: CitacaoValidada[];
 }
 
+/**
+ * A pergunta orientadora é exibida à parte (pergunta_final). Alguns modelos a
+ * repetem no fim do texto; remove essas perguntas finais para não mostrar duas
+ * perguntas (as citações continuam na lista de referências). Nunca deixa o
+ * texto vazio.
+ */
+export function limparTexto(texto: string): string {
+  return semPerguntaNoFim(separarMarcadores(texto));
+}
+
+/** "[C2, C4]" vira "[C2][C4]": a interface só transforma marcadores simples em chips. */
+export function separarMarcadores(texto: string): string {
+  return texto.replace(/\[(C\d+(?:\s*[,;]\s*C\d+)+)\]/g, (_, g: string) =>
+    g.split(/\s*[,;]\s*/).map((r) => `[${r}]`).join(""),
+  );
+}
+
+export function semPerguntaNoFim(texto: string): string {
+  let t = texto.trim();
+  for (;;) {
+    const m = t.match(/(^|[.!?…:]\s+)([^.!?…]*\?)\s*$/);
+    if (!m) break;
+    const resto = t.slice(0, m.index! + m[1]!.length).trim();
+    if (!resto) break;
+    t = resto;
+  }
+  return t;
+}
+
 function norm(s: string): string {
   return s
     .toLowerCase()
@@ -67,7 +96,8 @@ export function validarCandidata(c: Candidata, trechos: Trecho[], nivel: number)
   }
 
   // Marcadores [Cn] no texto precisam existir entre os trechos recuperados neste turno.
-  const marcadores = [...texto.matchAll(/\[C(\d+)\]/g)].map((m) => `C${m[1]}`);
+  // Aceita marcadores agrupados ("[C2, C4]"), checando cada referência.
+  const marcadores = [...texto.matchAll(/\[(C\d+(?:\s*[,;]\s*C\d+)*)\]/g)].flatMap((m) => m[1]!.split(/\s*[,;]\s*/));
   for (const m of marcadores) {
     if (!porRef.has(m)) motivos.push(`marcador ${m} não corresponde a trecho recuperado (RI-03)`);
   }

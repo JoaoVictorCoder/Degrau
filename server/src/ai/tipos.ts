@@ -84,6 +84,8 @@ export interface EntradaGeracao {
 export interface EntradaVazamento {
   perguntaInicial: string;
   nivel: number;
+  /** Última mensagem do aluno: confirmar o que ele mesmo afirmou não é vazamento. */
+  mensagemAluno?: string;
   texto: string;
   trechos: Trecho[];
 }
