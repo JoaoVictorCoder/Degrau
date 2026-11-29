@@ -95,6 +95,9 @@ export const config = {
     modeloAvaliador: str("IA_MODELO_AVALIADOR", "claude-opus-5-5"),
     // Desligado por padrão quando ANTHROPIC_BASE_URL aponta para um gateway compatível.
     fallbackServidor: bool("IA_FALLBACK_SERVIDOR", !process.env.ANTHROPIC_BASE_URL),
+    // Demo pública: se o provedor real falhar (ex.: cota gratuita), responde com o
+    // adapter determinístico em vez de derrubar o turno.
+    reservaMock: bool("IA_RESERVA_MOCK", ambiente === "demo"),
     versaoPrompt: "prompt-v2",
     versaoSchemaAvaliador: "avaliador-v1",
     versaoValidador: "validador-v1",

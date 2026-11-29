@@ -5,6 +5,7 @@ import { abrirBanco, migrar, type Db } from "./db/index.ts";
 import { ProvedorAnthropic } from "./ai/anthropic.ts";
 import { ProvedorMock } from "./ai/mock.ts";
 import { ProvedorGemini } from "./ai/gemini.ts";
+import { ProvedorComReserva } from "./ai/reserva.ts";
 import { EmbeddingsHash, EmbeddingsLocal, limiarPadrao } from "./ai/embeddings.ts";
 import type { ProvedorEmbeddings, ProvedorIA } from "./ai/tipos.ts";
 
@@ -31,12 +32,18 @@ export const logConsole: Logger = {
 };
 
 export function criarIA(): ProvedorIA {
+  const real = criarProvedorReal();
+  if (!real) return new ProvedorMock();
+  return config.ia.reservaMock ? new ProvedorComReserva({ principal: real, reserva: new ProvedorMock() }) : real;
+}
+
+function criarProvedorReal(): ProvedorIA | null {
   if (config.ia.provedor === "gemini") {
     return new ProvedorGemini({
       chave: process.env.GEMINI_API_KEY ?? "",
       modelo: config.ia.geminiModelo,
       modeloAvaliador: config.ia.geminiModeloAvaliador,
-      timeoutMs: 40_000,
+      timeoutMs: 12_000,
     });
   }
   if (config.ia.provedor === "anthropic") {
@@ -47,7 +54,7 @@ export function criarIA(): ProvedorIA {
       fallbackServidor: config.ia.fallbackServidor,
     });
   }
-  return new ProvedorMock();
+  return null;
 }
 
 export function criarEmbeddings(): ProvedorEmbeddings {

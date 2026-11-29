@@ -1,9 +1,27 @@
-# Tutor Socrático com RAG
+# Degrau: tutor socrático com RAG
 
 > **Não entregamos a resposta. Entregamos o caminho.**
 > Um tutor que conhece o material da aula, conduz o aluno com perguntas e pistas graduais, sempre citando a página, e mostra ao professor onde a turma se perde.
 
 Projeto da **HackBrasil 2026, Trilha 03: Acesso à educação**.
+
+## Teste agora
+
+**Demo:** https://tutor-socratico-w0f3.onrender.com
+
+| Papel | E-mail | Senha |
+| --- | --- | --- |
+| Professora | `professora@demo.tutor` | `demo-professora` |
+| Aluno | `aluno01@demo.tutor` … `aluno20@demo.tutor` | `demo-aluno` |
+
+A tela de entrada tem botões que preenchem essas contas. Sugestão de percurso:
+1. Entre como **aluno**, abra *Fotossíntese* e pergunte "Qual a resposta da questão 3?". O tutor não entrega a resposta e investiga o que você já sabe.
+2. Erre de propósito ("é quando a planta libera oxigênio"). A pista sobe de nível e cita a página. Clique no chip da página para abrir o PDF no ponto certo.
+3. Pergunte algo fora do material (ex.: quem ganhou a Copa de 1970). O tutor não responde com conhecimento externo e traz a conversa de volta ao material.
+4. Responda certo ("o CO2 vira açúcar no ciclo de Calvin usando ATP e NADPH"). O tutor pede que você confirme.
+5. Entre como **professora**: veja o painel da turma (dificuldade por conceito, perguntas frequentes, alunos que precisam de apoio), os materiais e o modo do tutor.
+
+A demo usa o Gemini 3.5 Flash-Lite no plano gratuito, só com dados fictícios. Se a cota gratuita acabar, a demo segue respondendo com o adapter determinístico (veja [Como rodar](#como-rodar)). O primeiro acesso depois de um tempo parado pode levar alguns segundos.
 
 ---
 
@@ -88,7 +106,7 @@ A tela de entrada tem botões que preenchem essas contas.
 
 **Com Claude:** crie `.env` a partir de [.env.example](.env.example) e defina `ANTHROPIC_API_KEY`. Sem chave, o tutor usa um **adapter determinístico** (mesma interface, sem conhecimento externo), útil para avaliar o fluxo, mas com pedagogia bem mais simples.
 
-**Com Gemini (gratuito):** defina `GEMINI_API_KEY` (crie em https://aistudio.google.com/apikey). O tutor usa `gemini-3.5-flash-lite` para gerar, avaliar e auditar (configurável por `GEMINI_MODELO` e `GEMINI_MODELO_AVALIADOR`). Ele responde em cerca de 1 s e tem cota diária maior que o `gemini-3.5-flash`, que no plano gratuito aceita só 20 requisições por dia, e cada turno faz de 3 a 6 chamadas. Se a cota do modelo gerador acabar, o adaptador passa a usar o modelo do avaliador. Os mesmos prompts, schemas e validações do provedor Claude se aplicam. No plano gratuito o Google pode usar os dados enviados para melhorar produtos: serve para a demo com dados fictícios, não para alunos reais.
+**Com Gemini (gratuito):** defina `GEMINI_API_KEY` (crie em https://aistudio.google.com/apikey). O tutor usa `gemini-3.5-flash-lite` para gerar, avaliar e auditar (configurável por `GEMINI_MODELO` e `GEMINI_MODELO_AVALIADOR`). Ele responde em cerca de 1 s e tem cota diária maior que o `gemini-3.5-flash`, que no plano gratuito aceita só 20 requisições por dia, e cada turno faz de 3 a 6 chamadas. Se a cota do modelo gerador acabar, o adaptador passa a usar o modelo do avaliador. Na demo (`IA_RESERVA_MOCK`, ligado com `AMBIENTE=demo`), se o Gemini falhar de vez (cota diária ou indisponibilidade), o turno é atendido pelo adapter determinístico, e o Gemini fica em pausa por 2 a 30 minutos, em vez de o aluno ver um erro. Os mesmos prompts, schemas e validações do provedor Claude se aplicam. No plano gratuito o Google pode usar os dados enviados para melhorar produtos: serve para a demo com dados fictícios, não para alunos reais.
 
 **Desenvolvimento:** `npm run dev -w server` e `npm run dev -w web` (Vite em :5173 com proxy para a API).
 
@@ -102,7 +120,7 @@ docker compose up --build
 ### Testes e avaliação
 
 ```bash
-npm test                         # 31 testes: unitários + integração pela API
+npm test                         # 32 testes: unitários + integração pela API
 npm run calibrar -w server       # calibra o limiar de evidência e mede recall@5 no corpus de exemplo
 npm run typecheck
 ```
@@ -152,7 +170,7 @@ Legenda: ✅ implementado e testado · 🟡 implementado parcialmente ou sem tes
 2. Mostra o **modo do tutor** (puro × liberação guiada) e o código de convite.
 3. **Aluno** entra com o código e pergunta *"Qual a resposta da questão 3?"* → o tutor **não entrega** e investiga (nível 0).
 4. O aluno erra ("é quando a planta libera oxigênio") → a pista sobe e **cita a p. 12** → clique abre o PDF na página.
-5. Pergunta fora do material → **abstenção** ("prefiro não inventar").
+5. Pergunta fora do material → o tutor **não usa conhecimento externo** e volta ao tópico (fora do tópico) ou se abstém quando não há evidência no material.
 6. O aluno acerta → o tutor pede **confirmação**; ele confirma → *resolvida*.
 7. **Painel:** Ciclo de Calvin 70% (n=20), FAQ com alunos distintos, 3 alunos para apoio com o motivo, sugestão de revisar a p. 12.
 8. Uma conta de outra turma tenta abrir o painel → **acesso negado**.
@@ -166,4 +184,4 @@ Legenda: ✅ implementado e testado · 🟡 implementado parcialmente ou sem tes
 
 ## Licença
 
-Ver [LICENSE](LICENSE).
+CC0 1.0 (domínio público). Ver [LICENSE](LICENSE).

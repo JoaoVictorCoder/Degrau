@@ -7,7 +7,7 @@ export function Logo({ claro = false }: { claro?: boolean }) {
         <path d="M3 19 L10 12 L14 15 L19.5 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx="20" cy="5.5" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
       </svg>
-      Tutor Socrático
+      Degrau
     </span>
   );
 }

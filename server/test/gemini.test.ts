@@ -98,3 +98,25 @@ test("Gemini: auditoria de vazamento inválida reprova a candidata (falha segura
   });
   assert.equal(r.vaza, true);
 });
+
+test("Reserva: falha do provedor principal vai para o adapter determinístico e pausa o principal", async () => {
+  const { ProvedorComReserva } = await import("../src/ai/reserva.ts");
+  const { ProvedorMock } = await import("../src/ai/mock.ts");
+  let t = 0;
+  let chamadasPrincipal = 0;
+  const cota = { status: 429, corpo: { error: { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "9000s" }] } } };
+  const principal = novo(((async () => {
+    chamadasPrincipal++;
+    return new Response(JSON.stringify(cota.corpo), { status: 429 });
+  }) as unknown) as typeof fetch);
+  const p = new ProvedorComReserva({ principal, reserva: new ProvedorMock(), log: () => {}, agora: () => t });
+  const r = await p.avaliar(entrada);
+  assert.ok(r.analise, "a reserva respondeu");
+  assert.equal(r.uso.modelo, "mock-v1");
+  assert.equal(p.nome, "gemini");
+  await p.avaliar(entrada);
+  assert.equal(chamadasPrincipal, 1, "em pausa: a segunda chamada nem tenta o principal");
+  t = 31 * 60_000;
+  await p.avaliar(entrada);
+  assert.equal(chamadasPrincipal, 2, "após a pausa volta a tentar o principal");
+});
