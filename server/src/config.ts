@@ -85,9 +85,12 @@ export const config = {
   ia: {
     // "anthropic" quando há credencial; "mock" é o adapter determinístico
     // usado em testes e na demo sem chave (RNF-18).
-    provedor: str("IA_PROVEDOR", process.env.ANTHROPIC_API_KEY ? "anthropic" : "mock") as
-      | "anthropic"
-      | "mock",
+    provedor: str(
+      "IA_PROVEDOR",
+      process.env.ANTHROPIC_API_KEY ? "anthropic" : process.env.GEMINI_API_KEY ? "gemini" : "mock",
+    ) as "anthropic" | "gemini" | "mock",
+    geminiModelo: str("GEMINI_MODELO", "gemini-3.5-flash"),
+    geminiModeloAvaliador: str("GEMINI_MODELO_AVALIADOR", "gemini-3.5-flash-lite"),
     modelo: str("IA_MODELO", "claude-opus-5-5"),
     modeloAvaliador: str("IA_MODELO_AVALIADOR", "claude-opus-5-5"),
     // Desligado por padrão quando ANTHROPIC_BASE_URL aponta para um gateway compatível.

@@ -88,6 +88,8 @@ A tela de entrada tem botões que preenchem essas contas.
 
 **Com Claude:** crie `.env` a partir de [.env.example](.env.example) e defina `ANTHROPIC_API_KEY`. Sem chave, o tutor usa um **adapter determinístico** (mesma interface, sem conhecimento externo), útil para avaliar o fluxo, mas com pedagogia bem mais simples.
 
+**Com Gemini (gratuito):** defina `GEMINI_API_KEY` (crie em https://aistudio.google.com/apikey). O tutor usa `gemini-3.5-flash` para gerar as pistas e `gemini-3.5-flash-lite` para avaliar e auditar (configurável por `GEMINI_MODELO` e `GEMINI_MODELO_AVALIADOR`). Os mesmos prompts, schemas e validações do provedor Claude se aplicam. No plano gratuito o Google pode usar os dados enviados para melhorar produtos: serve para a demo com dados fictícios, não para alunos reais.
+
 **Desenvolvimento:** `npm run dev -w server` e `npm run dev -w web` (Vite em :5173 com proxy para a API).
 
 **Docker Compose (Postgres + pgvector):**
@@ -100,7 +102,7 @@ docker compose up --build
 ### Testes e avaliação
 
 ```bash
-npm test                         # 24 testes: unitários + integração pela API
+npm test                         # 29 testes: unitários + integração pela API
 npm run calibrar -w server       # calibra o limiar de evidência e mede recall@5 no corpus de exemplo
 npm run typecheck
 ```
