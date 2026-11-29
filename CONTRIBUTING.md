@@ -1,6 +1,6 @@
 # Como contribuir
 
-Este guia explica como trabalhamos com Git e GitHub no projeto CallSecBR.
+Este guia explica como trabalhamos com Git e GitHub no projeto Degrau.
 
 ## Branches
 
