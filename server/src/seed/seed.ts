@@ -11,8 +11,11 @@ import { normalizarCodigo, sha256, uuid } from "../lib/util.ts";
 import { paginaDoDeslocamento } from "../tutor/validador.ts";
 import {
   APOSTILA_FOTOSSINTESE,
+  APOSTILA_LIGACOES,
   APOSTILA_RESPIRACAO,
+  ATIVIDADES_DEMO,
   CONCEITOS_FOTOSSINTESE,
+  CONCEITOS_LIGACOES,
   CONCEITOS_GENETICA,
   CONCEITOS_RESPIRACAO,
   LISTA_GENETICA,
@@ -35,9 +38,11 @@ export async function garantirSeed(ctx: Ctx): Promise<boolean> {
   const existe = await ctx.db.one(`SELECT 1 FROM turmas WHERE demo = true LIMIT 1`);
   if (existe) {
     await rejuvenescer(ctx);
+    await garantirExtrasDemo(ctx);
     return false;
   }
   await semear(ctx);
+  await garantirExtrasDemo(ctx);
   return true;
 }
 
@@ -267,6 +272,78 @@ async function simularInteracoes(
       }
     }
   });
+}
+
+
+export const CODIGO_DEMO_QUI = "QUI-3M8P";
+
+/**
+ * Complementos da demo, aplicados também a bases já semeadas (idempotente):
+ * segunda turma (Química) com os mesmos alunos, para mostrar aluno em mais de
+ * uma turma, e atividades publicadas. Parte das sessões simuladas passa a ser
+ * a resolução de uma atividade, para o professor ver o andamento.
+ */
+export async function garantirExtrasDemo(ctx: Ctx): Promise<void> {
+  const db = ctx.db;
+  const bio = await db.one<{ id: string; professor_id: string }>(
+    `SELECT id, professor_id FROM turmas WHERE demo AND convite_codigo = $1`,
+    [CODIGO_DEMO],
+  );
+  if (!bio) return;
+
+  let qui = await db.one<{ id: string }>(`SELECT id FROM turmas WHERE demo AND convite_codigo = $1`, [CODIGO_DEMO_QUI]);
+  if (!qui) {
+    const turmaId = uuid();
+    const topicoId = uuid();
+    await db.tx(async (t) => {
+      await t.query(
+        `INSERT INTO turmas (id, nome, disciplina, professor_id, convite_codigo, convite_hash, demo)
+         VALUES ($1, 'Química · 2º ano B', 'Química', $2, $3, $4, true)`,
+        [turmaId, bio.professor_id, CODIGO_DEMO_QUI, sha256(normalizarCodigo(CODIGO_DEMO_QUI))],
+      );
+      await criarPolitica(t, turmaId, "guiado", 3, bio.professor_id);
+      await t.query(`INSERT INTO topicos (id, turma_id, nome) VALUES ($1,$2,'Ligações químicas')`, [topicoId, turmaId]);
+      await t.query(
+        `INSERT INTO matriculas (turma_id, aluno_id) SELECT $1, aluno_id FROM matriculas WHERE turma_id = $2 AND status = 'ativa'`,
+        [turmaId, bio.id],
+      );
+    });
+    const buf = await gerarPdf(APOSTILA_LIGACOES.titulo, APOSTILA_LIGACOES.paginas);
+    await registrarMaterial(ctx, { turmaId, topicoId, titulo: APOSTILA_LIGACOES.titulo, buf, autorId: bio.professor_id, conceitos: CONCEITOS_LIGACOES });
+    while (await executarUmJob(ctx)) {
+      /* processa a fila */
+    }
+    qui = { id: turmaId };
+    ctx.log.info(`Turma demo de Química criada. Convite: ${CODIGO_DEMO_QUI}`);
+  }
+
+  const turmas = { bio: bio.id, qui: qui.id };
+  for (const a of ATIVIDADES_DEMO) {
+    const turmaId = turmas[a.turma];
+    const existe = await db.one(`SELECT 1 FROM atividades WHERE turma_id = $1 AND titulo = $2`, [turmaId, a.titulo]);
+    if (existe) continue;
+    const topico = await db.one<{ id: string }>(`SELECT id FROM topicos WHERE turma_id = $1 AND nome = $2`, [turmaId, a.topico]);
+    if (!topico) continue;
+    await db.query(
+      `INSERT INTO atividades (id, turma_id, topico_id, titulo, enunciado, prazo, demo, criada_por)
+       VALUES ($1,$2,$3,$4,$5, CASE WHEN $6::int IS NULL THEN NULL ELSE current_date + $6::int END, true, $7)`,
+      [uuid(), turmaId, topico.id, a.titulo, a.enunciado, a.prazoDias, bio.professor_id],
+    );
+  }
+
+  // Sessões simuladas sobre a fase escura viram a resolução da Lista 1; as do ATP, do desafio.
+  const vinculos: [string, string][] = [
+    [ATIVIDADES_DEMO[0]!.titulo, "Por que a fase escura não precisa de luz?"],
+    [ATIVIDADES_DEMO[1]!.titulo, "Qual a função do ATP no ciclo de Calvin?"],
+  ];
+  for (const [titulo, pergunta] of vinculos) {
+    await db.query(
+      `UPDATE sessoes s SET atividade_id = a.id FROM atividades a
+        WHERE a.turma_id = $1 AND a.titulo = $2 AND s.turma_id = $1 AND s.simulado AND s.atividade_id IS NULL
+          AND s.pergunta_inicial = $3`,
+      [bio.id, titulo, pergunta],
+    );
+  }
 }
 
 // Execução direta: `npm run seed -w server`.

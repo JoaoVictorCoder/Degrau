@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { NavLink, Route, Routes, useSearchParams } from "react-router-dom";
-import { api, ErroApi, type Turma } from "../api.ts";
+import { NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { api, ErroApi, type Turma, type TurmaDoProfessor } from "../api.ts";
 import { useAuth } from "../App.tsx";
 import { Aviso, Botao, Campo, Carregando, classeInput, Logo, Modal } from "../ui.tsx";
 import { Materiais } from "./Materiais.tsx";
 import { Painel } from "./Painel.tsx";
+import { Turmas } from "./Turmas.tsx";
+import { Alunos } from "./Alunos.tsx";
+import { AtividadesProfessor } from "./AtividadesProfessor.tsx";
 
 export function AreaProfessor() {
   const { usuario, sair } = useAuth();
   const [params, setParams] = useSearchParams();
-  const [turmas, setTurmas] = useState<{ id: string; nome: string; status: string }[] | null>(null);
+  const [turmas, setTurmas] = useState<TurmaDoProfessor[] | null>(null);
+  const navegar = useNavigate();
+  const local = useLocation();
   const [turma, setTurma] = useState<Turma | null>(null);
   const [novaAberta, setNovaAberta] = useState(false);
   const turmaId = params.get("turma");
 
   const carregarTurmas = useCallback(async () => {
-    const r = await api<{ turmas: { id: string; nome: string; status: string }[] }>("/turmas");
+    const r = await api<{ turmas: TurmaDoProfessor[] }>("/turmas");
     setTurmas(r.turmas);
     return r.turmas;
   }, []);
@@ -36,8 +41,16 @@ export function AreaProfessor() {
     carregarTurma().catch(() => setTurma(null));
   }, [carregarTurma]);
 
+  // Recarrega a lista (contagens do cartão) e a turma aberta depois de uma mudança.
+  const atualizar = useCallback(async () => {
+    await carregarTurmas();
+    await carregarTurma();
+  }, [carregarTurmas, carregarTurma]);
+  const abrir = (id: string, pagina = "") => navegar(`/professor${pagina ? "/" + pagina : ""}?turma=${id}`);
+
   if (turmas === null) return <Carregando />;
   const qs = turmaId ? `?turma=${turmaId}` : "";
+  const naGestao = local.pathname.startsWith("/professor/turmas");
   const link = ({ isActive }: { isActive: boolean }) =>
     `block rounded-lg px-3.5 py-2.5 text-[16px] transition ${isActive ? "bg-tinta-2 font-semibold text-white" : "text-[#cfcfc8] hover:bg-tinta-2"}`;
 
@@ -46,17 +59,22 @@ export function AreaProfessor() {
       <aside className="bg-tinta text-white lg:sticky lg:top-0 lg:h-screen lg:w-[240px] lg:shrink-0">
         <nav aria-label="Área do professor" className="flex h-full flex-col gap-6 p-5">
           <Logo claro />
-          <ul className="flex gap-1 lg:flex-col">
-            <li>
-              <NavLink end to={`/professor${qs}`} className={link}>
-                Materiais e tutor
-              </NavLink>
-            </li>
-            <li>
-              <NavLink to={`/professor/painel${qs}`} className={link}>
-                Painel da turma
-              </NavLink>
-            </li>
+          <ul className="flex gap-1 overflow-x-auto lg:flex-col">
+            {(
+              [
+                ["/professor/turmas", "Minhas turmas", false],
+                ["/professor", "Materiais e tutor", true],
+                ["/professor/atividades", "Atividades", false],
+                ["/professor/alunos", "Alunos", false],
+                ["/professor/painel", "Painel da turma", false],
+              ] as const
+            ).map(([to, rotulo, end]) => (
+              <li key={to} className="shrink-0">
+                <NavLink end={end} to={`${to}${qs}`} className={link}>
+                  {rotulo}
+                </NavLink>
+              </li>
+            ))}
           </ul>
           {turmas.length > 0 && (
             <div>
@@ -98,11 +116,15 @@ export function AreaProfessor() {
               Criar turma
             </Botao>
           </div>
+        ) : naGestao ? (
+          <Turmas turmas={turmas} turmaAtual={turmaId} abrir={abrir} recarregar={atualizar} novaTurma={() => setNovaAberta(true)} />
         ) : !turma ? (
           <Carregando />
         ) : (
           <Routes>
-            <Route index element={<Materiais turma={turma} recarregar={carregarTurma} />} />
+            <Route index element={<Materiais turma={turma} recarregar={atualizar} />} />
+            <Route path="atividades" element={<AtividadesProfessor turma={turma} aoMudar={carregarTurmas} />} />
+            <Route path="alunos" element={<Alunos turma={turma} aoMudar={carregarTurmas} />} />
             <Route path="painel" element={<Painel turma={turma} />} />
           </Routes>
         )}
@@ -118,7 +140,7 @@ export function AreaProfessor() {
         aoCriar={async (t) => {
           setNovaAberta(false);
           await carregarTurmas();
-          setParams({ turma: t.id });
+          abrir(t.id);
         }}
       />
     </div>

@@ -386,3 +386,86 @@ describe("painel do professor", () => {
     assert.equal(vazio.json().relatorio.cobertura.pct, null);
   });
 });
+
+describe("gestão de turmas e atividades", () => {
+  test("Aluno em duas turmas vê as duas; professor lista com contagens e remove aluno", async () => {
+    const A = await montarTurma("prof-gestao@t", "aluno-gestao@t");
+    // A mesma professora cria uma segunda turma; o aluno entra com o outro código.
+    const r2 = await chamar(A.prof, "POST", "/api/v1/turmas", { nome: "Segunda turma", disciplina: "Química", topico_inicial: "Ligações" });
+    assert.equal(r2.statusCode, 201, r2.body);
+    const t2 = r2.json().turma;
+    assert.equal((await chamar(A.aluno, "POST", "/api/v1/turmas/entrar", { codigo: t2.convite.codigo })).statusCode, 201);
+    const minhas = (await chamar(A.aluno, "GET", "/api/v1/turmas")).json().turmas;
+    assert.deepEqual(minhas.map((t: { id: string }) => t.id).sort(), [A.turma.id, t2.id].sort());
+
+    const doProf = (await chamar(A.prof, "GET", "/api/v1/turmas")).json().turmas;
+    const linha = doProf.find((t: { id: string }) => t.id === A.turma.id);
+    assert.equal(linha.alunos, 1);
+    assert.equal(linha.materiais, 1);
+    assert.ok(linha.convite_codigo);
+
+    const alunos = (await chamar(A.prof, "GET", `/api/v1/turmas/${A.turma.id}/alunos`)).json().alunos;
+    assert.equal(alunos.length, 1);
+    // Outro professor não vê nem remove alunos desta turma.
+    const B = await montarTurma("prof-outro@t", "aluno-outro@t");
+    assert.equal((await chamar(B.prof, "GET", `/api/v1/turmas/${A.turma.id}/alunos`)).statusCode, 404);
+    assert.equal((await chamar(B.prof, "DELETE", `/api/v1/turmas/${A.turma.id}/alunos/${alunos[0].id}`)).statusCode, 404);
+    assert.equal((await chamar(A.aluno, "GET", `/api/v1/turmas/${A.turma.id}/alunos`)).statusCode, 403);
+
+    assert.equal((await chamar(A.prof, "DELETE", `/api/v1/turmas/${A.turma.id}/alunos/${alunos[0].id}`)).statusCode, 204);
+    assert.equal((await chamar(A.aluno, "GET", `/api/v1/turmas/${A.turma.id}`)).statusCode, 404, "removido perde o acesso");
+    const depois = (await chamar(A.aluno, "GET", "/api/v1/turmas")).json().turmas;
+    assert.deepEqual(depois.map((t: { id: string }) => t.id), [t2.id], "continua na outra turma");
+  });
+
+  test("Atividade: professor publica, aluno resolve no tutor com o enunciado como contexto, professor vê o andamento", async () => {
+    const T = await montarTurma("prof-ativ@t", "aluno-ativ@t");
+    const corpo = { titulo: "Lista 1", enunciado: "Questão 3. O que acontece na fase escura?", topico_id: T.topicoId, prazo: "2026-12-12" };
+    assert.equal((await chamar(T.aluno, "POST", `/api/v1/turmas/${T.turma.id}/atividades`, corpo)).statusCode, 403);
+    const c = await chamar(T.prof, "POST", `/api/v1/turmas/${T.turma.id}/atividades`, corpo);
+    assert.equal(c.statusCode, 201, c.body);
+    const aid = c.json().atividade.id as string;
+
+    const lista = (await chamar(T.aluno, "GET", `/api/v1/turmas/${T.turma.id}/atividades`)).json().atividades;
+    assert.equal(lista.length, 1);
+    assert.equal(lista[0].situacao, "nao_iniciada");
+    assert.equal(lista[0].prazo, "2026-12-12");
+
+    const s1 = await chamar(T.aluno, "POST", "/api/v1/sessoes", { turma_id: T.turma.id, atividade_id: aid });
+    assert.equal(s1.statusCode, 201, s1.body);
+    const sessao = s1.json().sessao;
+    assert.equal(sessao.atividade.titulo, "Lista 1");
+    assert.equal(sessao.pergunta_inicial, corpo.enunciado, "o enunciado é a dúvida inicial da sessão");
+    assert.equal(sessao.topico_id, T.topicoId);
+    // Abrir de novo retoma a mesma sessão em andamento.
+    const s2 = await chamar(T.aluno, "POST", "/api/v1/sessoes", { turma_id: T.turma.id, atividade_id: aid });
+    assert.equal(s2.statusCode, 200);
+    assert.equal(s2.json().sessao.id, sessao.id);
+
+    const r = await enviar(T.aluno, sessao.id, "Acho que é quando a planta libera oxigênio");
+    assert.equal(r.statusCode, 200, r.body);
+    assert.ok(eventosSse(r.body).some((e) => e.evento === "done"));
+    const doAluno = (await chamar(T.aluno, "GET", `/api/v1/turmas/${T.turma.id}/atividades`)).json().atividades[0];
+    assert.equal(doAluno.situacao, "em_andamento");
+    assert.equal(doAluno.sessao_id, sessao.id);
+
+    // Aluno de outra turma não vê nem abre a atividade.
+    const O = await montarTurma("prof-ativ2@t", "aluno-ativ2@t");
+    assert.equal((await chamar(O.aluno, "GET", `/api/v1/turmas/${T.turma.id}/atividades`)).statusCode, 404);
+    assert.equal((await chamar(O.aluno, "POST", "/api/v1/sessoes", { turma_id: O.turma.id, atividade_id: aid })).statusCode, 404);
+
+    const doProf = (await chamar(T.prof, "GET", `/api/v1/turmas/${T.turma.id}/atividades`)).json().atividades[0];
+    assert.equal(doProf.alunos, 1);
+    assert.equal(doProf.iniciaram, 1);
+    assert.equal(doProf.resolveram, 0);
+    const porAluno = (await chamar(T.prof, "GET", `/api/v1/turmas/${T.turma.id}/atividades/${aid}/alunos`)).json().alunos;
+    assert.equal(porAluno[0].situacao, "em_andamento");
+
+    // Encerrada: some para quem não começou e não aceita nova sessão.
+    await chamar(T.aluno, "POST", `/api/v1/sessoes/${sessao.id}/conclusao`, { acao: "encerrar" });
+    const e = await chamar(T.prof, "PATCH", `/api/v1/turmas/${T.turma.id}/atividades/${aid}`, { status: "encerrada" });
+    assert.equal(e.statusCode, 200, e.body);
+    const s3 = await chamar(T.aluno, "POST", "/api/v1/sessoes", { turma_id: T.turma.id, atividade_id: aid });
+    assert.equal(s3.statusCode, 409);
+  });
+});

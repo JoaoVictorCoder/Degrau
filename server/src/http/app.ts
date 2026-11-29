@@ -13,6 +13,7 @@ import { rotasIdentidade } from "./rotas-identidade.ts";
 import { rotasMateriais } from "./rotas-materiais.ts";
 import { rotasTutor } from "./rotas-tutor.ts";
 import { rotasRelatorio } from "./rotas-relatorio.ts";
+import { rotasAtividades } from "./rotas-atividades.ts";
 
 const SEM_CSRF = new Set(["/api/v1/auth/login", "/api/v1/auth/register"]);
 
@@ -113,6 +114,7 @@ export async function criarApp(ctx: Ctx, opts: { logger?: boolean; servirWeb?: b
   await rotasMateriais(app, ctx);
   await rotasTutor(app, ctx);
   await rotasRelatorio(app, ctx);
+  await rotasAtividades(app, ctx);
 
   const dist = path.join(RAIZ_PROJETO, "web", "dist");
   if (opts.servirWeb !== false && fs.existsSync(dist)) {

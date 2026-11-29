@@ -11,7 +11,10 @@ import { executarTurno, type ResultadoTurno, type SessaoRow } from "../tutor/mot
 import { exigirPapel, exigirUsuario } from "./auth.ts";
 import { uuidParam } from "./rotas-identidade.ts";
 
-const NovaSessao = z.object({ turma_id: z.string().uuid(), topico_id: z.string().uuid() });
+// Com atividade_id, o tópico vem da atividade (topico_id é opcional).
+const NovaSessao = z
+  .object({ turma_id: z.string().uuid(), topico_id: z.string().uuid().optional(), atividade_id: z.string().uuid().optional() })
+  .refine((b) => b.topico_id || b.atividade_id, { message: "Informe o tópico ou a atividade." });
 const NovaMensagem = z.object({
   conteudo: z
     .string()
@@ -158,17 +161,38 @@ export async function rotasTutor(app: FastifyInstance, ctx: Ctx) {
     );
     if (!t) throw erros.naoEncontrado();
     if (t.status !== "ativa") throw erros.conflito("turma_arquivada", "Esta turma foi arquivada e não aceita novas dúvidas.");
-    const topico = await db.one<{ ativo: boolean }>(`SELECT ativo FROM topicos WHERE id = $1 AND turma_id = $2`, [b.topico_id, b.turma_id]);
+    let topicoId = b.topico_id;
+    let atividade: { id: string; enunciado: string } | null = null;
+    if (b.atividade_id) {
+      const a = await db.one<{ id: string; topico_id: string; enunciado: string; status: string }>(
+        `SELECT id, topico_id, enunciado, status FROM atividades WHERE id = $1 AND turma_id = $2`,
+        [b.atividade_id, b.turma_id],
+      );
+      if (!a) throw erros.naoEncontrado();
+      // Retoma a sessão em andamento desta atividade em vez de abrir outra.
+      const aberta = await db.one<{ id: string }>(
+        `SELECT id FROM sessoes WHERE atividade_id = $1 AND aluno_id = $2 AND estado IN ('aberta', 'aguardando_confirmacao')
+          ORDER BY criada_em DESC LIMIT 1`,
+        [a.id, u.id],
+      );
+      if (aberta) return reply.code(200).send({ sessao: await detalheSessao(aberta.id) });
+      if (a.status !== "publicada") throw erros.conflito("atividade_encerrada", "Esta atividade foi encerrada pelo professor.");
+      topicoId = a.topico_id;
+      atividade = a;
+    }
+    const topico = await db.one<{ ativo: boolean }>(`SELECT ativo FROM topicos WHERE id = $1 AND turma_id = $2`, [topicoId, b.turma_id]);
     if (!topico?.ativo) throw erros.naoEncontrado();
-    const pronto = await db.one(`SELECT 1 FROM materiais WHERE topico_id = $1 AND status = 'pronto' LIMIT 1`, [b.topico_id]);
+    const pronto = await db.one(`SELECT 1 FROM materiais WHERE topico_id = $1 AND status = 'pronto' LIMIT 1`, [topicoId]);
     if (!pronto) {
       throw erros.conflito("sem_material", "Este tópico ainda não tem material pronto. Aguarde o professor publicar o material.");
     }
     const id = uuid();
-    // Política congelada na abertura (RN-13).
+    // Política congelada na abertura (RN-13). Numa atividade, o enunciado é a
+    // dúvida inicial: o tutor já sabe em que questão o aluno está trabalhando.
     await db.query(
-      `INSERT INTO sessoes (id, aluno_id, turma_id, topico_id, politica_versao_id) VALUES ($1,$2,$3,$4,$5)`,
-      [id, u.id, b.turma_id, b.topico_id, t.politica_atual_id],
+      `INSERT INTO sessoes (id, aluno_id, turma_id, topico_id, politica_versao_id, atividade_id, pergunta_inicial)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [id, u.id, b.turma_id, topicoId, t.politica_atual_id, atividade?.id ?? null, atividade?.enunciado ?? null],
     );
     return reply.code(201).send({ sessao: await detalheSessao(id) });
   });
@@ -179,8 +203,11 @@ export async function rotasTutor(app: FastifyInstance, ctx: Ctx) {
               s.estado, s.pergunta_inicial, s.criada_em, s.encerrada_em, s.lock_version AS versao,
               p.modo, p.n, p.versao AS politica_versao,
               (SELECT string_agg(m.titulo, ' · ' ORDER BY m.criado_em) FROM materiais m
-                WHERE m.topico_id = s.topico_id AND m.status = 'pronto') AS materiais
+                WHERE m.topico_id = s.topico_id AND m.status = 'pronto') AS materiais,
+              CASE WHEN a.id IS NULL THEN NULL
+                   ELSE json_build_object('id', a.id, 'titulo', a.titulo, 'enunciado', a.enunciado, 'prazo', a.prazo::text) END AS atividade
          FROM sessoes s JOIN topicos tp ON tp.id = s.topico_id JOIN politica_versoes p ON p.id = s.politica_versao_id
+         LEFT JOIN atividades a ON a.id = s.atividade_id
         WHERE s.id = $1`,
       [id],
     );
@@ -207,8 +234,8 @@ export async function rotasTutor(app: FastifyInstance, ctx: Ctx) {
     const u = exigirPapel(req, "aluno");
     const sessoes = await db.query(
       `SELECT s.id, s.turma_id, s.topico_id, tp.nome AS topico, s.estado, s.nivel_pista AS nivel, s.pergunta_inicial,
-              s.criada_em, s.atualizada_em
-         FROM sessoes s JOIN topicos tp ON tp.id = s.topico_id
+              s.criada_em, s.atualizada_em, s.atividade_id, a.titulo AS atividade_titulo
+         FROM sessoes s JOIN topicos tp ON tp.id = s.topico_id LEFT JOIN atividades a ON a.id = s.atividade_id
         WHERE s.aluno_id = $1 AND ($2::uuid IS NULL OR s.turma_id = $2::uuid)
         ORDER BY s.atualizada_em DESC LIMIT 100`,
       [u.id, req.query.turma_id ? uuidParam(req.query.turma_id) : null],

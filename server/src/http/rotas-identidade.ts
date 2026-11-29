@@ -125,7 +125,7 @@ export async function rotasIdentidade(app: FastifyInstance, ctx: Ctx) {
   // Contas fictícias só aparecem no ambiente de demonstração (RN-18).
   app.get("/api/v1/demo", async () => {
     if (config.ambiente !== "demo") return { demo: false };
-    const turma = await db.one<{ convite_codigo: string }>(`SELECT convite_codigo FROM turmas WHERE demo = true LIMIT 1`);
+    const turma = await db.one<{ convite_codigo: string }>(`SELECT convite_codigo FROM turmas WHERE demo = true ORDER BY criada_em LIMIT 1`);
     return {
       demo: true,
       ia: ctx.ia.nome,
@@ -161,13 +161,24 @@ export async function rotasIdentidade(app: FastifyInstance, ctx: Ctx) {
     const linhas =
       u.papel === "professor"
         ? await db.query(
-            `SELECT id, nome, disciplina, status, demo FROM turmas WHERE professor_id = $1 ORDER BY criada_em`,
+            `SELECT t.id, t.nome, t.disciplina, t.status, t.demo, t.criada_em,
+                    CASE WHEN t.convite_ativo THEN t.convite_codigo END AS convite_codigo, t.convite_ativo,
+                    (SELECT count(*)::int FROM matriculas m WHERE m.turma_id = t.id AND m.status = 'ativa') AS alunos,
+                    (SELECT count(*)::int FROM topicos tp WHERE tp.turma_id = t.id AND tp.ativo) AS topicos,
+                    (SELECT count(*)::int FROM atividades a WHERE a.turma_id = t.id AND a.status = 'publicada') AS atividades,
+                    (SELECT count(*)::int FROM materiais mt WHERE mt.turma_id = t.id AND mt.status = 'pronto') AS materiais
+               FROM turmas t WHERE t.professor_id = $1 ORDER BY (t.status = 'arquivada'), t.criada_em`,
             [u.id],
           )
         : await db.query(
-            `SELECT t.id, t.nome, t.disciplina, t.status, t.demo FROM turmas t
+            `SELECT t.id, t.nome, t.disciplina, t.status, t.demo,
+                    (SELECT count(*)::int FROM atividades a JOIN topicos tp ON tp.id = a.topico_id
+                      WHERE a.turma_id = t.id AND a.status = 'publicada' AND tp.ativo
+                        AND NOT EXISTS (SELECT 1 FROM sessoes s WHERE s.atividade_id = a.id AND s.aluno_id = $1 AND s.estado = 'resolvida')
+                    ) AS atividades_pendentes
+               FROM turmas t
                JOIN matriculas m ON m.turma_id = t.id
-              WHERE m.aluno_id = $1 AND m.status = 'ativa' ORDER BY m.criada_em`,
+              WHERE m.aluno_id = $1 AND m.status = 'ativa' ORDER BY (t.status = 'arquivada'), m.criada_em`,
             [u.id],
           );
     return { turmas: linhas };
