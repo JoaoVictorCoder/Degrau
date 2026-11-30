@@ -7,6 +7,8 @@ Projeto da **HackBrasil 2026, Trilha 03: Acesso à educação**.
 
 ## Teste agora
 
+**Página do projeto:** https://tutor-socratico-w0f3.onrender.com/sobre
+
 **Demo:** https://tutor-socratico-w0f3.onrender.com
 
 | Papel | E-mail | Senha |

@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Degrau é um tutor socrático com RAG: responde só com o material do professor, cita a página e guia o aluno até a resposta, sem entregar o gabarito.">
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<title>Degrau · tutor socrático com RAG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: coluna editorial única de ~68ch, com faixas largas para a escada de pistas e o "teste agora". Paleta e fontes do próprio app Degrau (anil sobre papel). */
+:root {
+  --papel: #f5f5f0;
+  --superficie: #ffffff;
+  --tinta: #1f1f1f;
+  --suave: #5f5f5a;
+  --borda: #dcdcd3;
+  --anil: #3540c8;
+  --anil-forte: #2a33a6;
+  --anil-claro: #eceefd;
+  --citacao: #f1eee3;
+  --citacao-fonte: #8a5a14;
+  --ok: #1e7b34;
+  --ok-fundo: #e5f3e8;
+  --alerta: #b23a1f;
+  --alerta-fundo: #fbe9e4;
+  --sobre-anil: #ffffff;
+  --f-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --f-texto: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --papel: #13141b; --superficie: #1c1e28; --tinta: #ecece6; --suave: #a3a39b; --borda: #2f3242;
+    --anil: #9aa1ff; --anil-forte: #b7bcff; --anil-claro: #252a55; --citacao: #2a2619; --citacao-fonte: #e3b56c;
+    --ok: #7fd394; --ok-fundo: #193323; --alerta: #f08f76; --alerta-fundo: #3a1f18; --sobre-anil: #13141b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --papel: #13141b; --superficie: #1c1e28; --tinta: #ecece6; --suave: #a3a39b; --borda: #2f3242;
+  --anil: #9aa1ff; --anil-forte: #b7bcff; --anil-claro: #252a55; --citacao: #2a2619; --citacao-fonte: #e3b56c;
+  --ok: #7fd394; --ok-fundo: #193323; --alerta: #f08f76; --alerta-fundo: #3a1f18; --sobre-anil: #13141b;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--papel); color: var(--tinta);
+  font: 400 17px/1.6 var(--f-texto);
+  -webkit-font-smoothing: antialiased;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1040px; margin: 0 auto; }
+.texto { max-width: 68ch; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.12; margin: 0; }
+h2 { font-size: clamp(26px, 3.4vw, 34px); font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 19px; font-weight: 600; }
+p { margin: 0; }
+a { color: var(--anil); text-underline-offset: 3px; }
+:where(a, button):focus-visible { outline: 3px solid var(--anil); outline-offset: 3px; border-radius: 6px; }
+.rotulo { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--suave); }
+.suave { color: var(--suave); }
+section { padding-block: 64px; border-top: 1px solid var(--borda); display: grid; gap: 28px; }
+
+/* Topo */
+.topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 20px; flex-wrap: wrap; }
+.marca { display: flex; align-items: center; gap: 10px; font: 700 22px var(--f-display); color: var(--tinta); text-decoration: none; }
+.marca svg { width: 30px; height: 30px; }
+.topo nav { display: flex; gap: 18px; font-size: 15px; flex-wrap: wrap; }
+.topo nav a { color: var(--suave); text-decoration: none; }
+.topo nav a:hover { color: var(--anil); }
+
+/* Hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 48px; align-items: center; padding-block: 40px 72px; }
+.hero h1 { font-size: clamp(36px, 5.4vw, 60px); font-weight: 700; letter-spacing: -0.025em; margin-top: 14px; }
+.hero h1 em { font-style: normal; color: var(--anil); }
+.hero .lead { margin-top: 20px; font-size: 19px; color: var(--suave); max-width: 52ch; }
+.acoes { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+.botao { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 10px; font: 600 16px var(--f-texto); text-decoration: none; border: 1.5px solid var(--anil); }
+.botao.cheio { background: var(--anil); color: var(--sobre-anil); }
+.botao.cheio:hover { background: var(--anil-forte); border-color: var(--anil-forte); }
+.botao.vazio { color: var(--anil); }
+.botao.vazio:hover { background: var(--anil-claro); }
+
+/* Chat de exemplo */
+.chat { background: var(--superficie); border: 1px solid var(--borda); border-radius: 18px; padding: 18px; display: grid; gap: 12px; box-shadow: 0 18px 40px -28px rgb(20 24 80 / 0.35); }
+.chat .cab { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--suave); padding-bottom: 10px; border-bottom: 1px solid var(--borda); flex-wrap: wrap; }
+.balao { padding: 11px 14px; border-radius: 14px; font-size: 15px; line-height: 1.5; max-width: 88%; }
+.balao.aluno { justify-self: end; background: var(--anil); color: var(--sobre-anil); border-bottom-right-radius: 4px; }
+.balao.tutor { background: var(--papel); border: 1px solid var(--borda); border-bottom-left-radius: 4px; }
+.nivel { display: inline-block; font: 600 12px var(--f-texto); color: var(--anil); background: var(--anil-claro); padding: 2px 8px; border-radius: 99px; margin-bottom: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font: 500 13px var(--f-mono); color: var(--citacao-fonte); background: var(--citacao); padding: 3px 9px; border-radius: 6px; }
+.pergunta { margin-top: 8px; font-weight: 600; }
+
+/* Problema */
+.tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.tres div { display: grid; gap: 8px; align-content: start; }
+.tres strong { font: 600 18px var(--f-display); }
+
+/* Escada */
+.escada { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 32px; align-items: start; }
+.degraus { display: flex; flex-direction: column-reverse; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.degraus button {
+  width: 100%; display: flex; align-items: baseline; gap: 12px; text-align: left; cursor: pointer;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; padding: 12px 14px;
+  font: 500 15px var(--f-texto); color: var(--tinta); transition: background .15s, border-color .15s;
+}
+.degraus li:nth-child(1) button { margin-left: 0; }
+.degraus li:nth-child(2) button { margin-left: 0; }
+.degraus .n { font: 700 20px var(--f-display); color: var(--suave); min-width: 1.2ch; font-variant-numeric: tabular-nums; }
+.degraus button:hover { border-color: var(--anil); }
+.degraus button[aria-pressed="true"] { background: var(--anil); border-color: var(--anil); color: var(--sobre-anil); }
+.degraus button[aria-pressed="true"] .n { color: var(--sobre-anil); }
+.degraus li { padding-left: calc(var(--i) * 14px); }
+.painel-nivel { background: var(--superficie); border: 1px solid var(--borda); border-radius: 16px; padding: 24px; display: grid; gap: 14px; min-height: 290px; align-content: start; }
+.painel-nivel .quando { font-size: 14px; color: var(--suave); }
+.nota { font-size: 14px; color: var(--suave); }
+
+/* Dois públicos */
+.dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+.lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.lista li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; }
+.lista li::before { content: ""; width: 9px; height: 9px; margin-top: 9px; border-radius: 2px; background: var(--anil); transform: rotate(45deg); }
+.novo { display: inline-block; font: 600 11px var(--f-texto); letter-spacing: .06em; text-transform: uppercase; color: var(--ok); background: var(--ok-fundo); padding: 1px 7px; border-radius: 99px; margin-left: 6px; vertical-align: 2px; }
+
+/* Atividade */
+.atividade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.cartao { background: var(--superficie); border: 1px solid var(--borda); border-radius: 16px; padding: 20px; display: grid; gap: 10px; align-content: start; }
+.pill { display: inline-block; font: 600 12px var(--f-texto); padding: 2px 9px; border-radius: 99px; }
+.pill.anil { color: var(--anil); background: var(--anil-claro); }
+.pill.ok { color: var(--ok); background: var(--ok-fundo); }
+.barra { height: 10px; border-radius: 99px; background: var(--anil-claro); overflow: hidden; display: flex; }
+.barra span { display: block; height: 100%; }
+.barra .r { background: var(--ok); }
+.barra .c { background: var(--anil); }
+.leg { display: flex; gap: 16px; font-size: 13px; color: var(--suave); flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+/* Turno */
+.turno { list-style: none; padding: 0; margin: 0; counter-reset: passo; display: grid; gap: 0; max-width: 760px; }
+.turno li { counter-increment: passo; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; padding-block: 14px; border-bottom: 1px dashed var(--borda); }
+.turno li::before { content: counter(passo); font: 700 15px var(--f-mono); color: var(--anil); background: var(--anil-claro); width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; }
+.turno strong { display: block; font-weight: 600; }
+.turno span { color: var(--suave); font-size: 15px; }
+.turno li.trava::before { color: var(--alerta); background: var(--alerta-fundo); }
+.destaque { background: var(--anil-claro); border-radius: 14px; padding: 18px 20px; max-width: 760px; font-size: 16px; }
+
+/* Números */
+.numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.numeros div { display: grid; gap: 4px; }
+.numeros b { font: 700 40px/1 var(--f-display); color: var(--anil); font-variant-numeric: tabular-nums; }
+.numeros span { font-size: 15px; color: var(--suave); }
+
+/* Stack */
+.stack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.stack div { display: grid; gap: 6px; align-content: start; }
+.stack p { font-size: 15px; color: var(--suave); }
+
+/* Teste agora */
+.teste { background: var(--superficie); border: 1px solid var(--borda); border-radius: 20px; padding: 28px; display: grid; gap: 22px; }
+.tabela-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 460px; font-size: 15px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--borda); }
+th { font-size: 13px; color: var(--suave); font-weight: 600; }
+code { font: 500 14px var(--f-mono); background: var(--anil-claro); color: var(--anil); padding: 2px 7px; border-radius: 6px; }
+.copiar { font: 500 13px var(--f-texto); color: var(--anil); background: none; border: 1px solid var(--borda); border-radius: 7px; padding: 3px 9px; cursor: pointer; margin-left: 6px; }
+.copiar:hover { border-color: var(--anil); }
+.percurso { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 72ch; }
+
+footer { padding-block: 36px 48px; border-top: 1px solid var(--borda); font-size: 14px; color: var(--suave); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+@media (max-width: 820px) {
+  .hero, .escada, .dois, .atividade { grid-template-columns: minmax(0, 1fr); }
+  .tres, .stack { grid-template-columns: minmax(0, 1fr); }
+  .numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  section { padding-block: 48px; }
+  .topo nav { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+body { margin: 0; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topo">
+    <a class="marca" href="#inicio" aria-label="Degrau">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--anil)"/><path d="M7 24h6v-5h6v-5h6V8" fill="none" stroke="var(--sobre-anil)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      Degrau
+    </a>
+    <nav aria-label="Seções">
+      <a href="#escada">Escada de pistas</a>
+      <a href="#atividades">Atividades</a>
+      <a href="#turno">Como funciona</a>
+      <a href="#teste">Testar</a>
+    </nav>
+  </header>
+
+  <main id="inicio">
+    <div class="hero">
+      <div>
+        <p class="rotulo">HackBrasil 2026 · Trilha 03 · Acesso à educação</p>
+        <h1>O tutor que leva o aluno até a resposta, <em>um degrau de cada vez</em>.</h1>
+        <p class="lead">O Degrau é um tutor socrático com RAG. Ele responde só com o material que o professor enviou, cita a página de onde tirou cada pista e não entrega o gabarito. O professor vê onde a turma está travando.</p>
+        <div class="acoes">
+          <a class="botao cheio" href="/">Abrir a demo</a>
+          <a class="botao vazio" href="https://github.com/JoaoVictorCoder/Degrau" target="_blank" rel="noopener">Ver o código</a>
+        </div>
+      </div>
+
+      <figure class="chat" aria-label="Exemplo de conversa com o tutor" style="margin:0">
+        <div class="cab"><span>Biologia · Lista 1: fotossíntese</span><span>exemplo</span></div>
+        <div class="balao aluno">Qual a resposta da questão 3?</div>
+        <div class="balao tutor">
+          <span class="nivel">Nível 0 · investigar</span><br>
+          Vamos chegar lá juntos. A questão fala da fase que acontece sem luz. O que você lembra sobre o que a planta faz com o CO₂?
+        </div>
+        <div class="balao aluno">é quando a planta libera oxigênio</div>
+        <div class="balao tutor">
+          <span class="nivel">Nível 2 · apontar o trecho</span><br>
+          O oxigênio sai na outra fase. Releia o trecho sobre o ciclo de Calvin: ele mostra para onde vai o carbono.
+          <br><span class="chip">Apostila de fotossíntese · p. 12</span>
+          <p class="pergunta">O que o ciclo usa como “energia” se não há luz?</p>
+        </div>
+      </figure>
+    </div>
+
+    <section aria-labelledby="t-problema">
+      <div class="texto" style="display:grid;gap:12px">
+        <p class="rotulo">O problema</p>
+        <h2 id="t-problema">A IA dá a resposta pronta, e o aluno copia sem aprender.</h2>
+      </div>
+      <div class="tres">
+        <div><strong>Resposta sem esforço</strong><p class="suave">Um chatbot comum entrega o gabarito em segundos. O aluno pula exatamente a parte em que aprenderia.</p></div>
+        <div><strong>Fora do que foi dado</strong><p class="suave">Assistentes genéricos usam conhecimento externo, podem inventar fontes e ignoram a apostila da aula.</p></div>
+        <div><strong>Professor no escuro</strong><p class="suave">Quem dá a aula não sabe em que conceito a turma travou nem quem precisa de apoio.</p></div>
+      </div>
+    </section>
+
+    <section id="escada" aria-labelledby="t-escada">
+      <div class="texto" style="display:grid;gap:12px">
+        <p class="rotulo">A escada de pistas</p>
+        <h2 id="t-escada">Cada erro sobe um degrau. A pista fica mais forte, nunca vira gabarito.</h2>
+        <p class="suave">Quem decide o nível é o servidor, por uma regra fixa e testada. O modelo de IA não escolhe e o navegador não consegue pular etapas. Toque em um nível para ver como o tutor responde.</p>
+      </div>
+      <div class="escada">
+        <ol class="degraus" id="degraus" aria-label="Níveis de pista"></ol>
+        <div class="painel-nivel" id="painel" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-publicos">
+      <div class="texto" style="display:grid;gap:12px">
+        <p class="rotulo">Para quem</p>
+        <h2 id="t-publicos">Uma ferramenta, dois lados da sala de aula.</h2>
+      </div>
+      <div class="dois">
+        <div style="display:grid;gap:18px;align-content:start">
+          <h3>Para o aluno</h3>
+          <ul class="lista">
+            <li><span>Pistas graduais em vez de resposta pronta, sempre terminando com uma pergunta.</span></li>
+            <li><span>Toda pista cita o material e a página. Um clique abre o PDF no ponto certo.</span></li>
+            <li><span>Se a pergunta foge do material, o tutor diz que não pode ajudar com aquilo e volta ao tópico. Ele não inventa.</span></li>
+            <li><span>A dúvida só fica resolvida quando o próprio aluno confirma que entendeu.</span></li>
+            <li><span>Participa de várias turmas, cada uma com seu código. <span class="novo">novo</span></span></li>
+            <li><span>Resolve as atividades da turma com o tutor, com prazo e situação de cada uma. <span class="novo">novo</span></span></li>
+          </ul>
+        </div>
+        <div style="display:grid;gap:18px;align-content:start">
+          <h3>Para o professor</h3>
+          <ul class="lista">
+            <li><span>Envia o PDF da aula. O tutor usa apenas esse material.</span></li>
+            <li><span>Escolhe o modo: socrático puro ou com resolução guiada depois de N tentativas.</span></li>
+            <li><span>Painel com a dificuldade por conceito, perguntas frequentes e alunos que precisam de apoio.</span></li>
+            <li><span>Os números orientam o apoio. Eles nunca viram nota nem punição.</span></li>
+            <li><span>Gerencia as turmas: renomeia, arquiva e controla o convite. Vê e remove alunos. <span class="novo">novo</span></span></li>
+            <li><span>Publica atividades e acompanha quem começou e quem resolveu cada uma. <span class="novo">novo</span></span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="atividades" aria-labelledby="t-ativ">
+      <div class="texto" style="display:grid;gap:12px">
+        <p class="rotulo">Atividades</p>
+        <h2 id="t-ativ">O exercício da aula vira uma conversa com o tutor.</h2>
+        <p class="suave">O professor publica a atividade ligada a um tópico. O aluno clica em Começar e o enunciado fica no topo do chat: o tutor já sabe em que questão ele está e guia a partir do material daquele tópico.</p>
+      </div>
+      <div class="atividade">
+        <div class="cartao">
+          <p class="rotulo">O que o aluno vê</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill anil">Em andamento</span><span class="suave" style="font-size:13px;font-weight:600">Prazo em 14 dias</span></div>
+          <h3>Lista 1: fotossíntese (questões 1 a 3)</h3>
+          <p class="suave" style="font-size:14px">Tópico Fotossíntese</p>
+          <p style="font-size:15px">Responda as questões 1 a 3 da apostila. Explique, com suas palavras, por que a fase escura não precisa de luz.</p>
+          <span class="botao cheio" style="justify-self:start;min-height:40px;font-size:15px" aria-hidden="true">Continuar</span>
+        </div>
+        <div class="cartao">
+          <p class="rotulo">O que a professora vê</p>
+          <h3>Lista 1: fotossíntese</h3>
+          <div class="barra" role="img" aria-label="6 de 20 alunos resolveram, mais 6 começaram"><span class="r" style="width:30%"></span><span class="c" style="width:30%"></span></div>
+          <div class="leg"><span><i style="background:var(--ok)"></i>6 resolveram</span><span><i style="background:var(--anil)"></i>12 começaram</span><span>20 alunos</span></div>
+          <p class="suave" style="font-size:14px">Em “Ver alunos” ela vê, para cada um, a situação, quantas tentativas fez e até que nível de pista precisou chegar.</p>
+          <p class="nota">Números da turma fictícia da demo.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="turno" aria-labelledby="t-turno">
+      <div class="texto" style="display:grid;gap:12px">
+        <p class="rotulo">Como um turno funciona</p>
+        <h2 id="t-turno">A resposta é conferida antes de chegar ao aluno.</h2>
+        <p class="suave">Cada mensagem passa por estas etapas no servidor, nesta ordem.</p>
+      </div>
+      <ol class="turno">
+        <li><div><strong>Confere quem é e de que turma</strong><span>Vínculo com a turma, limites de uso e proteção contra envio duplicado.</span></div></li>
+        <li><div><strong>Busca no material da turma</strong><span>Até 5 trechos, só da turma, do tópico e de materiais prontos (pgvector).</span></div></li>
+        <li class="trava"><div><strong>Tem evidência suficiente?</strong><span>Se o material não cobre a pergunta, o tutor se abstém em vez de inventar.</span></div></li>
+        <li><div><strong>Entende a mensagem</strong><span>Um avaliador classifica: pediu a resposta, tentou, acertou, errou, saiu do tema.</span></div></li>
+        <li><div><strong>Decide o nível da pista</strong><span>Uma função pura no servidor, com testes. A IA não escolhe.</span></div></li>
+        <li><div><strong>Gera a resposta completa</strong><span>Nada é transmitido ainda.</span></div></li>
+        <li class="trava"><div><strong>Valida e audita</strong><span>Citações existem e são literais, as páginas batem, termina com pergunta. Um auditor verifica se a resposta vazou o gabarito.</span></div></li>
+        <li><div><strong>Só então envia</strong><span>Grava tudo numa transação e manda o texto aprovado ao navegador.</span></div></li>
+      </ol>
+      <p class="destaque">Se a resposta for reprovada, o tutor gera outra uma vez. Se falhar de novo, envia uma fala segura. <strong>O texto reprovado nunca chega ao navegador.</strong> O modelo não tem acesso ao banco nem a ferramentas.</p>
+    </section>
+
+    <section aria-labelledby="t-num">
+      <p class="rotulo" id="t-num">Em números</p>
+      <div class="numeros">
+        <div><b>5</b><span>níveis de pista, do 0 (investigar) ao 4 (resolução guiada)</span></div>
+        <div><b>34</b><span>testes automatizados, unitários e de integração pela API</span></div>
+        <div><b>3–6 s</b><span>por resposta do tutor na demo, com Gemini</span></div>
+        <div><b>20</b><span>alunos fictícios em 2 turmas, com 4 atividades na demo</span></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-stack">
+      <div class="texto" style="display:grid;gap:12px">
+        <p class="rotulo">Por dentro</p>
+        <h2 id="t-stack">TypeScript de ponta a ponta, Postgres com pgvector.</h2>
+      </div>
+      <div class="stack">
+        <div><h3>Interface</h3><p>React 19, Vite e Tailwind 4. Teclado, foco visível e leitores de tela; funciona a partir de 360 px.</p></div>
+        <div><h3>API</h3><p>Node 24 e Fastify 5. Senhas com Argon2id, cookie HttpOnly, CSRF e autorização por recurso.</p></div>
+        <div><h3>IA e dados</h3><p>Gemini ou Claude com saída validada por schema. PostgreSQL 17 + pgvector, ou PGlite para rodar sem instalar nada.</p></div>
+      </div>
+    </section>
+
+    <section id="teste" aria-labelledby="t-teste" style="border-top:0;padding-top:0">
+      <div class="teste">
+        <div style="display:grid;gap:10px">
+          <p class="rotulo">Teste agora</p>
+          <h2 id="t-teste">A demo está no ar, com dados fictícios.</h2>
+          <p class="suave"><a href="https://tutor-socratico-w0f3.onrender.com" target="_blank" rel="noopener">tutor-socratico-w0f3.onrender.com</a> · a tela de entrada tem botões que preenchem as contas.</p>
+        </div>
+        <div class="tabela-wrap">
+          <table>
+            <thead><tr><th>Papel</th><th>E-mail</th><th>Senha</th></tr></thead>
+            <tbody>
+              <tr><td>Professora</td><td><code>professora@demo.tutor</code><button class="copiar" data-c="professora@demo.tutor">Copiar</button></td><td><code>demo-professora</code></td></tr>
+              <tr><td>Aluno</td><td><code>aluno02@demo.tutor</code><button class="copiar" data-c="aluno02@demo.tutor">Copiar</button><br><span class="suave" style="font-size:13px">ou qualquer um de aluno01 a aluno20</span></td><td><code>demo-aluno</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="display:grid;gap:10px">
+          <h3>Um percurso de 3 minutos</h3>
+          <ol class="percurso">
+            <li>Como aluno, abra <b>Atividades</b> e comece a “Lista 1: fotossíntese”.</li>
+            <li>Peça a resposta da questão 3. O tutor não entrega e pergunta o que você já sabe.</li>
+            <li>Erre de propósito. A pista sobe de nível e cita a página; clique para abrir o PDF.</li>
+            <li>Pergunte algo fora do material, como quem ganhou a Copa de 1970.</li>
+            <li>Responda certo: “o CO₂ vira açúcar no ciclo de Calvin usando ATP e NADPH”, e confirme.</li>
+            <li>Entre como professora e veja Minhas turmas, Atividades, Alunos e o Painel da turma.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Degrau · HackBrasil 2026, Trilha 03 · licença CC0</span>
+    <a href="https://github.com/JoaoVictorCoder/Degrau" target="_blank" rel="noopener">github.com/JoaoVictorCoder/Degrau</a>
+  </footer>
+</div>
+
+<script>
+const NIVEIS = [
+  { n: 0, nome: "Investigar", quando: "Primeira resposta, ou quando o aluno pede o gabarito.",
+    texto: "Antes de qualquer pista: o que você já sabe sobre o que a planta faz com o CO₂?", cita: null },
+  { n: 1, nome: "Pista conceitual", quando: "Depois de uma tentativa errada.",
+    texto: "A fotossíntese tem duas etapas. Uma depende da luz; a outra usa o que a primeira produziu. Em qual delas o carbono vira açúcar?", cita: null },
+  { n: 2, nome: "Apontar o trecho", quando: "Quando o erro se repete.",
+    texto: "Releia o trecho sobre o ciclo de Calvin. Ele mostra de onde vem a energia usada para fixar o carbono.", cita: "Apostila de fotossíntese · p. 12" },
+  { n: 3, nome: "Exemplo análogo", quando: "Quando o aluno continua travado.",
+    texto: "Pense num celular carregado de dia e usado à noite. A fase clara “carrega” moléculas que a fase escura gasta depois. Que moléculas são essas?", cita: "Apostila de fotossíntese · p. 12" },
+  { n: 4, nome: "Resolução guiada", quando: "Opcional: só no modo guiado e depois de N tentativas.",
+    texto: "Vamos montar juntos, passo a passo: primeiro o que entra no ciclo, depois o que sai. Você completa cada passo antes de seguir.", cita: "Apostila de fotossíntese · p. 12–13" },
+];
+const lista = document.getElementById("degraus");
+const painel = document.getElementById("painel");
+function mostrar(i) {
+  const v = NIVEIS[i];
+  lista.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
+  painel.innerHTML = "";
+  const rot = document.createElement("span"); rot.className = "nivel"; rot.textContent = "Nível " + v.n + " · " + v.nome.toLowerCase();
+  const q = document.createElement("p"); q.className = "quando"; q.textContent = v.quando;
+  const b = document.createElement("div"); b.className = "balao tutor"; b.style.maxWidth = "100%";
+  b.textContent = v.texto;
+  if (v.cita) { const c = document.createElement("span"); c.className = "chip"; c.textContent = v.cita; b.append(document.createElement("br"), c); }
+  const nota = document.createElement("p"); nota.className = "nota"; nota.textContent = "Exemplo ilustrativo. Na demo, o texto vem do material real da turma.";
+  painel.append(rot, q, b, nota);
+}
+NIVEIS.forEach((v, i) => {
+  const li = document.createElement("li"); li.style.setProperty("--i", i);
+  const b = document.createElement("button"); b.type = "button";
+  b.innerHTML = '<span class="n">' + v.n + '</span><span></span>';
+  b.lastChild.textContent = v.nome;
+  b.addEventListener("click", () => mostrar(i));
+  li.append(b); lista.append(li);
+});
+mostrar(2);
+
+document.querySelectorAll(".copiar").forEach((b) => b.addEventListener("click", () => {
+  const t = b.dataset.c;
+  const ok = () => { b.textContent = "Copiado"; setTimeout(() => (b.textContent = "Copiar"), 1500); };
+  try {
+    navigator.clipboard.writeText(t).then(ok, () => selecionar(b));
+  } catch (e) { selecionar(b); }
+}));
+function selecionar(b) {
+  const r = document.createRange(); r.selectNodeContents(b.previousElementSibling);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+</script>
+</body>
+</html>

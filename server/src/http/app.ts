@@ -119,6 +119,8 @@ export async function criarApp(ctx: Ctx, opts: { logger?: boolean; servirWeb?: b
   const dist = path.join(RAIZ_PROJETO, "web", "dist");
   if (opts.servirWeb !== false && fs.existsSync(dist)) {
     await app.register(fastifyStatic, { root: dist, wildcard: false });
+    // Página pública do projeto (o que faz e para quem), sem login.
+    app.get("/sobre", (_req, reply) => reply.sendFile("sobre.html"));
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith("/api/") || req.method !== "GET") {
         return reply.code(404).send({ codigo: "nao_encontrado", mensagem: "Rota inexistente.", request_id: req.id, detalhes_seguro: null });
