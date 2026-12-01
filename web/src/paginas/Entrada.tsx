@@ -188,6 +188,11 @@ export function Entrada() {
               </div>
             </section>
           )}
+          <p className="mt-6 text-center text-[14px]">
+            <a href="/sobre" className="text-anil underline-offset-2 hover:underline">
+              Conheça o projeto: o que o Degrau faz e para quem
+            </a>
+          </p>
         </div>
       </main>
     </div>
