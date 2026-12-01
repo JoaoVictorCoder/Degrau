@@ -9,6 +9,8 @@ Projeto da **HackBrasil 2026, Trilha 03: Acesso à educação**.
 
 **Página do projeto:** https://tutor-socratico-w0f3.onrender.com/sobre
 
+**Documentação:** [especificação de engenharia v1.0](docs/especificacao-de-engenharia-v1.0.pdf) · [protótipo das telas](docs/prototipo.pdf) · [documentação do projeto](docs/documentacao-do-projeto.docx)
+
 **Demo:** https://tutor-socratico-w0f3.onrender.com
 
 | Papel | E-mail | Senha |
